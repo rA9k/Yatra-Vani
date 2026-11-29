@@ -21,8 +21,8 @@ function RouteChip({ children, live = false }) {
     <span
       className={
         live
-          ? 'inline-flex h-6 min-w-12 items-center justify-center rounded-md bg-live px-2 font-mono text-xs font-semibold text-white'
-          : 'inline-flex h-6 min-w-12 items-center justify-center rounded-md bg-primary px-2 font-mono text-xs font-semibold text-primary-foreground'
+          ? 'inline-flex h-6 min-w-12 shrink-0 items-center justify-center rounded-md bg-live px-2 font-mono text-xs font-semibold whitespace-nowrap text-white'
+          : 'inline-flex h-6 min-w-12 shrink-0 items-center justify-center rounded-md bg-primary px-2 font-mono text-xs font-semibold whitespace-nowrap text-primary-foreground'
       }
     >
       {children}
@@ -157,14 +157,12 @@ const clock = (t) => (t ? `${String(Number(t.slice(0, 2)) % 24).padStart(2, '0')
 
 function Leg({ dep, arr, route, from, to }) {
   return (
-    <li className="grid grid-cols-[4rem_1fr_auto] items-center gap-3 py-3">
+    <li className="grid grid-cols-[3.5rem_1fr_auto] items-start gap-3 py-3 sm:grid-cols-[4rem_1fr_auto] sm:items-center">
       <span className="font-mono text-base font-medium tabular-nums">{clock(dep)}</span>
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:gap-2.5">
         <RouteChip>{route}</RouteChip>
-        <span className="flex min-w-0 items-center gap-1.5 text-sm">
-          <span className="truncate">{from}</span>
-          <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="truncate">{to}</span>
+        <span className="text-sm text-pretty">
+          {from} <ArrowRightIcon className="inline size-3.5 align-[-2px] text-muted-foreground" /> {to}
         </span>
       </div>
       <span className="font-mono text-xs text-muted-foreground tabular-nums">{clock(arr)}</span>
@@ -197,7 +195,7 @@ export function Transfer({ result, t }) {
           from={result.origin_stop?.stop_name}
           to={best.transfer_name}
         />
-        <li className="flex items-center gap-2 border-y border-dashed py-2 pl-[4.75rem] text-xs text-muted-foreground">
+        <li className="flex items-center gap-2 border-y border-dashed py-2 pl-[4.25rem] text-xs text-muted-foreground sm:pl-[4.75rem]">
           <RepeatIcon className="size-3.5 shrink-0" />
           {t.changeAt(best.transfer_name, best.wait_min)}
         </li>
@@ -216,12 +214,12 @@ export function Transfer({ result, t }) {
             {rest.map((o) => (
               <li
                 key={o.leg1_trip_id + o.leg2_trip_id}
-                className="grid grid-cols-[4rem_1fr_auto] items-center gap-3 py-2.5 text-sm"
+                className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-3 py-2.5 text-sm sm:grid-cols-[4rem_1fr_auto]"
               >
                 <span className="font-mono tabular-nums">{clock(o.departure_time)}</span>
-                <span className="flex min-w-0 items-center gap-1.5">
+                <span className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <RouteChip>{o.leg1_route}</RouteChip>
-                  <span className="truncate text-muted-foreground">{o.transfer_name}</span>
+                  <span className="text-muted-foreground">{o.transfer_name}</span>
                   <RouteChip>{o.leg2_route}</RouteChip>
                 </span>
                 <span className="font-mono text-xs text-muted-foreground tabular-nums">{clock(o.arrival_time)}</span>
