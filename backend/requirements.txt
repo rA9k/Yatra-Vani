@@ -4,6 +4,9 @@ python-multipart==0.0.20
 httpx==0.28.1
 gtfs-realtime-bindings==1.0.0
 faster-whisper==1.1.1
+# faster-whisper 1.1.1 calls av.open(metadata_errors=...), which PyAV >=15.1 removed -> every
+# transcription failed with "unexpected keyword argument metadata_errors". Keep this pin.
+av==15.0.0
 requests==2.32.3
 python-dotenv==1.0.1
 rapidfuzz==3.11.0

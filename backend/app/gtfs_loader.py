@@ -11,14 +11,38 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import re
+
 import httpx
 from rapidfuzz import fuzz, process
 
+from .translit import has_indic, phonetic_key
+
 logger = logging.getLogger("yatra_vani.gtfs_loader")
 
+# The GSRTC feed lists some cities twice under different names; search both.
+STOP_SYNONYMS = {
+    "vadodara": ["baroda"],
+    "baroda": ["vadodara"],
+    "ankleshwar": ["ankleshwer"],
+}
+
+# Candidate URLs per feed, tried in order. The first is pinned to a known-good commit of
+# reclaimchennai/India_GTFS so upstream reorganisations can't break startup (the repo moved
+# gujarat/<feed>.zip -> gujarat/<feed>/bus.zip on 28 Nov 2026); the others track main.
+_GTFS_PIN = "6e5173658370540153540ef7c8ab440d6beff24c"
+_GTFS_RAW = "https://raw.githubusercontent.com/reclaimchennai/India_GTFS"
 GTFS_FEEDS = {
-    "ahmedabad": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/gujarat/ahmedabad.zip",
-    "gsrtc": "https://raw.githubusercontent.com/reclaimchennai/India_GTFS/main/gujarat/gsrtc.zip",
+    "ahmedabad": [
+        f"{_GTFS_RAW}/{_GTFS_PIN}/gujarat/ahmedabad/bus.zip",
+        f"{_GTFS_RAW}/main/gujarat/ahmedabad/bus.zip",
+        f"{_GTFS_RAW}/main/gujarat/ahmedabad.zip",
+    ],
+    "gsrtc": [
+        f"{_GTFS_RAW}/{_GTFS_PIN}/gujarat/gsrtc/bus.zip",
+        f"{_GTFS_RAW}/main/gujarat/gsrtc/bus.zip",
+        f"{_GTFS_RAW}/main/gujarat/gsrtc.zip",
+    ],
 }
 
 USER_AGENT = "YatraVani/1.0 (+https://github.com/rA9k/Yatra-Vani)"
@@ -43,19 +67,29 @@ class GTFSStore:
         self.conn: Optional[sqlite3.Connection] = None
         self.stops_by_feed: Dict[str, List[StopInfo]] = {"ahmedabad": [], "gsrtc": []}
         self.stop_names_by_feed: Dict[str, List[str]] = {"ahmedabad": [], "gsrtc": []}
+        self.stop_keys_by_feed: Dict[str, list] = {"ahmedabad": [], "gsrtc": []}
+        self._trip_stop_cache: Dict[Tuple[str, str], List[dict]] = {}
         self.ready = False
 
     def ensure_initialized(self) -> None:
         """Download feeds if missing, build SQLite index if needed, and load stop caches."""
-        for feed, url in GTFS_FEEDS.items():
+        for feed, urls in GTFS_FEEDS.items():
             zip_path = self.data_dir / f"{feed}.zip"
-            if not zip_path.exists() or zip_path.stat().st_size < 10_000:
+            if zip_path.exists() and zip_path.stat().st_size >= 10_000:
+                continue
+            for url in urls:
                 logger.info("Downloading %s GTFS from %s...", feed, url)
-                with httpx.Client(timeout=60.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
-                    resp = client.get(url)
-                    resp.raise_for_status()
+                try:
+                    with httpx.Client(timeout=60.0, follow_redirects=True, headers={"User-Agent": USER_AGENT}) as client:
+                        resp = client.get(url)
+                        resp.raise_for_status()
                     zip_path.write_bytes(resp.content)
-                logger.info("Saved %s (%d bytes)", zip_path, zip_path.stat().st_size)
+                    logger.info("Saved %s (%d bytes)", zip_path, zip_path.stat().st_size)
+                    break
+                except httpx.HTTPError as exc:
+                    logger.warning("Could not download %s GTFS from %s: %s", feed, url, exc)
+            else:
+                logger.error("All download URLs failed for %s GTFS; this feed will be unavailable.", feed)
 
         needs_build = not self.db_path.exists() or self.db_path.stat().st_size < 50_000
         self.conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
@@ -124,6 +158,9 @@ class GTFSStore:
 
         for feed in GTFS_FEEDS:
             zip_path = self.data_dir / f"{feed}.zip"
+            if not zip_path.exists():
+                logger.error("Skipping %s: %s not found", feed, zip_path)
+                continue
             with zipfile.ZipFile(zip_path, "r") as zf:
                 self._ingest_csv(zf, "stops.txt", lambda r: (
                     feed,
@@ -187,6 +224,7 @@ class GTFSStore:
         assert self.conn is not None
         self.stops_by_feed = {"ahmedabad": [], "gsrtc": []}
         self.stop_names_by_feed = {"ahmedabad": [], "gsrtc": []}
+        self.stop_keys_by_feed = {"ahmedabad": [], "gsrtc": []}
         for row in self.conn.execute("SELECT feed, stop_id, stop_name, stop_lat, stop_lon FROM stops"):
             info = StopInfo(
                 feed=row["feed"],
@@ -197,6 +235,9 @@ class GTFSStore:
             )
             self.stops_by_feed[info.feed].append(info)
             self.stop_names_by_feed[info.feed].append(info.stop_name)
+            self.stop_keys_by_feed[info.feed].append(
+                (phonetic_key(info.stop_name), {phonetic_key(w) for w in re.split(r"[\s()\-/,.]+", info.stop_name) if w})
+            )
 
     def find_stops(self, feed: str, query: str, limit: int = 10) -> List[Tuple[StopInfo, float]]:
         """Match a stop or city name in the given GTFS feed without noisy partial matches."""
@@ -205,39 +246,95 @@ class GTFSStore:
         q = query.strip()
         if not names or not q:
             return []
+        # Spoken names in Devanagari/Gujarati: match by phonetic key against English stop names
+        if has_indic(q):
+            return self._phonetic_matches(feed, q, limit, allow_prefix=True)
+
         q_low = q.lower()
+        terms = [q_low] + [s for s in STOP_SYNONYMS.get(q_low, [])]
 
-        # 1. Exact case-insensitive match first (crucial for GSRTC city names like "Bhuj", "Ahmedabad")
-        exact = [(stops[i], 100.0) for i, n in enumerate(names) if n.lower() == q_low]
-        if exact:
-            return exact[:limit]
-
-        # 2. Word-boundary / substring matches (e.g., "Kalupur" -> "Kalupur Terminus", "Kalupur Overbridge")
+        # 1+2. Exact names first, then stops that contain the name ("Kalupur" -> "Kalupur Terminus").
+        # Both are kept: a place is served by several physically separate stops, and keeping only
+        # the exact-name ones missed e.g. all 121 Kalupur -> Paldi trips.
         substr: List[Tuple[StopInfo, float]] = []
         seen_ids = set()
+        term_res = [(t, re.compile(rf"(?<![a-z]){re.escape(t)}")) for t in terms]
         for i, n in enumerate(names):
             n_low = n.lower()
-            if q_low in n_low:
+            for t, t_re in term_res:
+                if t not in n_low:  # cheap pre-check before the regex
+                    continue
+                if n_low == t:
+                    score = 100.0
+                elif t_re.search(n_low):
+                    score = 95.0 if n_low.startswith(t) else 88.0
+                else:
+                    continue
                 st = stops[i]
                 if st.stop_id not in seen_ids:
                     seen_ids.add(st.stop_id)
-                    score = 95.0 if n_low.startswith(q_low) else 88.0
                     substr.append((st, score))
+                break
         if substr:
             substr.sort(key=lambda x: (-x[1], len(x[0].stop_name)))
             return substr[:limit]
+
+        phon = self._phonetic_matches(feed, q, limit, allow_prefix=False)
+        if phon:
+            return phon
 
         # 3. Strict fuzzy fallback for typos/phonetic spelling (avoid partial_ratio inflation)
         matches = process.extract(q, names, scorer=fuzz.token_sort_ratio, limit=limit * 2)
         results: List[Tuple[StopInfo, float]] = []
         for _, score, idx in matches:
             stop = stops[idx]
-            if stop.stop_id not in seen_ids and score >= 75:
+            if stop.stop_id not in seen_ids and score >= 88:  # 75 matched "Kalupur" to "Malpur"
                 seen_ids.add(stop.stop_id)
                 results.append((stop, float(score)))
             if len(results) >= limit:
                 break
         return results
+
+    def _phonetic_matches(
+        self, feed: str, query: str, limit: int, allow_prefix: bool = True
+    ) -> List[Tuple[StopInfo, float]]:
+        # Prefix matching is only for Indic-script input; for Latin input it caused false hits
+        # ("Airport" -> "Hirapur Tanki"), so there we accept only whole-name / whole-word keys.
+        key = phonetic_key(query)
+        if len(key) < 3:
+            return []
+        stops = self.stops_by_feed.get(feed, [])
+        keys = self.stop_keys_by_feed.get(feed, [])
+        out: List[Tuple[StopInfo, float]] = []
+        seen = set()
+        for st, (full, words) in zip(stops, keys):
+            if full == key:
+                score = 92.0
+            elif key in words or (allow_prefix and len(key) >= 4 and full.startswith(key)):
+                score = 85.0
+            else:
+                continue
+            if st.stop_id not in seen:
+                seen.add(st.stop_id)
+                out.append((st, score))
+        out.sort(key=lambda x: (-x[1], len(x[0].stop_name)))
+        return out[:limit]
+
+    def trip_stops(self, feed: str, trip_id: str) -> List[dict]:
+        """Ordered stops of one trip with coordinates (cached; used for live-bus position)."""
+        ck = (feed, trip_id)
+        if ck not in self._trip_stop_cache:
+            assert self.conn is not None
+            rows = self.conn.execute(
+                """SELECT st.stop_sequence AS seq, st.stop_id, st.departure_time, s.stop_lat AS lat, s.stop_lon AS lon
+                   FROM stop_times st JOIN stops s ON s.feed = st.feed AND s.stop_id = st.stop_id
+                   WHERE st.feed = ? AND st.trip_id = ? ORDER BY st.stop_sequence""",
+                (feed, trip_id),
+            ).fetchall()
+            if len(self._trip_stop_cache) > 5000:
+                self._trip_stop_cache.clear()
+            self._trip_stop_cache[ck] = [dict(r) for r in rows]
+        return self._trip_stop_cache[ck]
 
     def find_direct_trips(
         self,
@@ -247,6 +344,7 @@ class GTFSStore:
         after_time: Optional[str] = None,
         before_time: Optional[str] = None,
         limit: int = 12,
+        trip_ids: Optional[List[str]] = None,
     ) -> List[dict]:
         """Find scheduled trips connecting any origin stop to any destination stop in sequence."""
         assert self.conn is not None
@@ -265,6 +363,11 @@ class GTFSStore:
             time_clauses.append("st1.departure_time <= ?")
             params.append(before_time)
 
+        if trip_ids is not None:
+            if not trip_ids:
+                return []
+            time_clauses.append(f"st1.trip_id IN ({','.join('?' for _ in trip_ids)})")
+            params.extend(trip_ids)
         extra_where = (" AND " + " AND ".join(time_clauses)) if time_clauses else ""
 
         sql = f"""
