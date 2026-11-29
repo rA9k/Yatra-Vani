@@ -1,521 +1,359 @@
-import { useEffect, useRef, useState } from 'react'
-import {
-  Bus,
-  MapPin,
-  Mic,
-  MicOff,
-  Navigation,
-  RefreshCw,
-  Send,
-  Volume2,
-  VolumeX,
-  Clock,
-  ShieldCheck,
-} from 'lucide-react'
-import LiveMap from './components/LiveMap.jsx'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowUpIcon, ArrowUpRightIcon, MicIcon, SquareIcon, Volume2Icon, VolumeXIcon } from 'lucide-react'
 
-const LANGS = [
-  { code: 'hi', label: 'हिन्दी', speech: 'hi-IN' },
-  { code: 'gu', label: 'ગુજરાતી', speech: 'gu-IN' },
-  { code: 'en', label: 'English', speech: 'en-IN' },
-]
+import LiveMap from '@/components/LiveMap'
+import { Departures, LiveBuses, ReplyCard, ResultsSkeleton, SectionLabel, Utterance } from '@/components/Results'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
+import { Kbd } from '@/components/ui/kbd'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Spinner } from '@/components/ui/spinner'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { browserSpeechSupported, useSpeech, useVoiceInput } from '@/hooks/useVoice'
+import { ASR_OPTIONS, EXAMPLES, LANGS, STRINGS } from '@/lib/i18n'
 
-const SAMPLE_PROMPTS = [
-  { text: 'Kalupur se Paldi jaane wali agli bus kab aayegi?', tag: 'AMTS Live' },
-  { text: 'Ahmedabad se Rajkot ke liye shaam ki GSRTC bus kab hai?', tag: 'GSRTC' },
-  { text: 'Maninagar se Lal Darwaja bus', tag: 'City Bus' },
-  { text: 'Rajkot nahi, Surat', tag: 'Voice Fix' },
-]
-
-const ASR_OPTIONS = [
-  { id: 'browser', label: 'Browser Voice (Zero Key)' },
-  { id: 'local-base', label: 'Local Whisper Base (Offline)' },
-  { id: 'whisper-large-v3', label: 'Groq Whisper Large v3' },
-  { id: 'whisper-large-v3-turbo', label: 'Groq Whisper v3 Turbo' },
-]
+const readLS = (k, fallback) => {
+  try {
+    return localStorage.getItem(k) || fallback
+  } catch {
+    return fallback
+  }
+}
+const writeLS = (k, v) => {
+  try {
+    localStorage.setItem(k, v)
+  } catch {
+    /* private mode */
+  }
+}
 
 export default function App() {
-  const [lang, setLang] = useState('hi')
-  const [asrMode, setAsrMode] = useState(() =>
-    typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)
-      ? 'browser'
-      : 'local-base'
-  )
+  const [lang, setLang] = useState(() => readLS('yv.lang', 'gu'))
+  const [engine, setEngine] = useState(() => (browserSpeechSupported() ? 'browser' : 'local-base'))
   const [muted, setMuted] = useState(false)
-  const [recording, setRecording] = useState(false)
-  const [processing, setProcessing] = useState(false)
-  const [transcript, setTranscript] = useState('')
-  const [inputText, setInputText] = useState('')
   const [health, setHealth] = useState(null)
+  const [query, setQuery] = useState('')
+  const [typed, setTyped] = useState('')
   const [result, setResult] = useState(null)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [slots, setSlots] = useState({ origin: null, destination: null })
 
-  const recognitionRef = useRef(null)
-  const mediaRecorderRef = useRef(null)
-  const audioChunksRef = useRef([])
-
-  const fetchHealth = async () => {
-    try {
-      const res = await fetch('/api/health')
-      if (res.ok) setHealth(await res.json())
-    } catch {
-      // Backend might still be booting
-    }
-  }
+  const t = STRINGS[lang]
+  const speechLang = LANGS.find((l) => l.code === lang).speech
+  const { speak, hasVoice } = useSpeech(speechLang, muted)
 
   useEffect(() => {
-    fetchHealth()
-    const id = setInterval(fetchHealth, 20000)
-    return () => clearInterval(id)
+    document.documentElement.lang = lang
+    writeLS('yv.lang', lang)
+  }, [lang])
+
+  // Follow the OS colour scheme
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => document.documentElement.classList.toggle('dark', mq.matches)
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
   }, [])
 
-  const speak = (text) => {
-    if (muted || !text || typeof window === 'undefined' || !('speechSynthesis' in window)) return
-    window.speechSynthesis.cancel()
-    const utter = new SpeechSynthesisUtterance(text)
-    const langObj = LANGS.find((l) => l.code === lang) || LANGS[0]
-    utter.lang = langObj.speech
-    utter.rate = 1.0
-    window.speechSynthesis.speak(utter)
-  }
+  useEffect(() => {
+    const load = () =>
+      fetch('/api/health')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!d) return
+          setHealth(d)
+          if (d.data_ready) setError((e) => (e === t.dataLoading ? '' : e))
+        })
+        .catch(() => {})
+    load()
+    // Poll fast while the timetables are still loading on first start, then relax.
+    const id = setInterval(load, health?.data_ready ? 30000 : 4000)
+    return () => clearInterval(id)
+  }, [health?.data_ready, t.dataLoading])
 
-  const runQuery = async (queryText) => {
-    const clean = queryText.trim()
-    if (!clean) return
-    setProcessing(true)
-    setError('')
-    setTranscript(clean)
-
-    try {
-      const res = await fetch('/api/query', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: clean,
-          lang,
-          prev_origin: slots.origin,
-          prev_destination: slots.destination,
-          carry_over: result?.status === 'needs_info',
-        }),
-      })
-      if (!res.ok) throw new Error(`Server returned ${res.status}`)
-      const data = await res.json()
-      setResult(data)
-      setSlots({
-        origin: data.parsed?.origin || null,
-        destination: data.parsed?.destination || null,
-      })
-      speak(data.reply_text)
-    } catch (err) {
-      setError(err.message || 'Failed to query transit data.')
-    } finally {
-      setProcessing(false)
-    }
-  }
-
-  const startBrowserSpeech = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SR) {
-      setError('Browser Speech API unavailable here. Switching to Local Whisper.')
-      setAsrMode('local-base')
-      return
-    }
-    const rec = new SR()
-    const langObj = LANGS.find((l) => l.code === lang) || LANGS[0]
-    rec.lang = langObj.speech
-    rec.interimResults = true
-    rec.maxAlternatives = 1
-
-    let finalStr = ''
-    rec.onresult = (event) => {
-      let interim = ''
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const piece = event.results[i][0].transcript
-        if (event.results[i].isFinal) finalStr += piece + ' '
-        else interim += piece
-      }
-      setTranscript((finalStr + interim).trim())
-    }
-    rec.onerror = (e) => {
-      setRecording(false)
-      if (e.error !== 'no-speech') setError(`Mic error: ${e.error}`)
-    }
-    rec.onend = () => {
-      setRecording(false)
-      const spoken = finalStr.trim()
-      if (spoken) runQuery(spoken)
-    }
-
-    recognitionRef.current = rec
-    setError('')
-    setRecording(true)
-    rec.start()
-  }
-
-  const startServerRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-      })
-      const mr = new MediaRecorder(stream)
-      audioChunksRef.current = []
-      mr.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data)
-      }
-      mr.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop())
-        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
-        if (blob.size < 600) {
-          setError('Recording too short. Hold the mic button and speak clearly.')
+  const ask = useCallback(
+    async (text) => {
+      const clean = text.trim()
+      if (!clean) return
+      setQuery(clean)
+      setError('')
+      setLoading(true)
+      try {
+        const res = await fetch('/api/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: clean,
+            lang,
+            prev_origin: result?.parsed?.origin || null,
+            prev_destination: result?.parsed?.destination || null,
+            carry_over: result?.status === 'needs_info',
+          }),
+        })
+        if (res.status === 503) {
+          setError(t.dataLoading)
           return
         }
-        setProcessing(true)
-        setError('')
-        try {
-          const fd = new FormData()
-          fd.append('file', blob, 'utterance.webm')
-          fd.append('lang', lang)
-          fd.append('engine', asrMode)
-          const res = await fetch('/api/voice/transcribe', { method: 'POST', body: fd })
-          if (!res.ok) {
-            const detail = await res.json().catch(() => ({}))
-            throw new Error(detail.detail || `ASR failed (${res.status})`)
-          }
-          const data = await res.json()
-          if (!data.transcript) {
-            setError('Could not hear clear speech. Please try again.')
-            setProcessing(false)
-            return
-          }
-          await runQuery(data.transcript)
-        } catch (err) {
-          setError(err.message)
-          setProcessing(false)
-        }
+        if (!res.ok) throw new Error(String(res.status))
+        const data = await res.json()
+        setResult(data)
+        speak(data.reply_text)
+      } catch {
+        setError(t.serverDown)
+      } finally {
+        setLoading(false)
       }
-      mediaRecorderRef.current = mr
-      setError('')
-      setRecording(true)
-      mr.start()
-    } catch {
-      setError('Microphone permission denied or unavailable. Use the text box below.')
-    }
-  }
+    },
+    [lang, result, speak, t]
+  )
 
-  const toggleMic = () => {
-    if (recording) {
-      if (asrMode === 'browser') recognitionRef.current?.stop()
-      else mediaRecorderRef.current?.stop()
-      setRecording(false)
-      return
-    }
-    if (asrMode === 'browser') startBrowserSpeech()
-    else startServerRecording()
-  }
+  const voice = useVoiceInput({
+    speechLang,
+    lang,
+    engine,
+    onFinal: ask,
+    onError: (code) => setError(t[code] || code),
+  })
 
-  const liveCount = health?.live_amts?.vehicles_total ?? '—'
+  // Space bar toggles the mic (when not typing). No animation: it is a repeated keyboard action.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.code !== 'Space' || e.repeat) return
+      const tag = document.activeElement?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) return
+      if (document.activeElement?.closest('[role="listbox"],[role="combobox"]')) return
+      e.preventDefault()
+      voice.toggle()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [voice])
+
+  const listening = voice.status === 'listening'
+  const busy = loading || voice.status === 'transcribing'
+  const status = listening ? t.listening : busy ? t.thinking : t.tapToSpeak
+  const liveTotal = health?.live_amts?.vehicles_total
+  const groqReady = Boolean(health?.asr?.groq_key_set)
+  const shownText = listening ? voice.interim : query
+  const hasConversation = Boolean(shownText || result || loading)
+  const showMap = result && (result.origin_stop || result.live_vehicles?.length) && result.status === 'ok'
+  const examples = useMemo(() => EXAMPLES[lang], [lang])
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center pb-36">
-      {/* Top Header */}
-      <header className="w-full max-w-2xl bg-white border-b border-slate-200 px-4 py-3 sticky top-0 z-20 shadow-xs">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
-              <Bus className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900 leading-none">
-                Yatra Vani
-              </h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Ahmedabad Live + GSRTC Voice Transit
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
+    <TooltipProvider delayDuration={400}>
+      <div className="flex min-h-dvh flex-col">
+        {/* ---------- Header ---------- */}
+        <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+          <div className="mx-auto flex h-14 max-w-3xl items-center justify-between gap-3 px-5">
             <button
-              onClick={() => setMuted((m) => !m)}
-              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
-              title={muted ? 'Unmute voice replies' : 'Mute voice replies'}
+              className="press flex items-baseline gap-2"
+              onClick={() => {
+                setResult(null)
+                setQuery('')
+                setError('')
+              }}
             >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-            <button
-              onClick={fetchHealth}
-              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100"
-              title="Refresh live bus count"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Status & Controls Row */}
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-            {LANGS.map((l) => (
-              <button
-                key={l.code}
-                onClick={() => setLang(l.code)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition ${
-                  lang === l.code
-                    ? 'bg-white text-blue-700 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-medium border border-emerald-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              {liveCount} Live Buses
-            </span>
-            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-medium border border-slate-200">
-              <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-              <select
-                value={asrMode}
-                onChange={(e) => setAsrMode(e.target.value)}
-                className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
-                aria-label="Select voice model"
-              >
-                {ASR_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                    {opt.id.startsWith('whisper-') && health?.asr?.groq_key_set === false
-                      ? ' (key not set)'
-                      : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="w-full max-w-2xl px-4 pt-4 space-y-4">
-        {/* Sample Voice Prompts */}
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {SAMPLE_PROMPTS.map((s) => (
-            <button
-              key={s.text}
-              onClick={() => runQuery(s.text)}
-              className="shrink-0 text-left px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-400 shadow-2xs transition"
-            >
-              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 block">
-                {s.tag}
+              <span className="font-serif text-2xl leading-none">Yatra Vani</span>
+              <span className="hidden font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase sm:inline">
+                यात्रा वाणी
               </span>
-              <span className="text-xs text-slate-700 font-medium">{s.text}</span>
             </button>
-          ))}
-        </div>
+            <div className="flex items-center gap-2">
+              <ToggleGroup
+                type="single"
+                size="sm"
+                variant="outline"
+                value={lang}
+                onValueChange={(v) => v && setLang(v)}
+                aria-label="Language"
+              >
+                {LANGS.map((l) => (
+                  <ToggleGroupItem key={l.code} value={l.code} className="px-2.5">
+                    {l.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="press"
+                    onClick={() => {
+                      setMuted((m) => !m)
+                      window.speechSynthesis?.cancel()
+                    }}
+                    aria-label={muted ? 'Unmute' : 'Mute'}
+                  >
+                    {muted ? <VolumeXIcon /> : <Volume2Icon />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{muted ? 'Unmute voice replies' : 'Mute voice replies'}</TooltipContent>
+              </Tooltip>
+            </div>
+          </div>
+        </header>
 
-        {/* Transcript & Spoken Reply Card */}
-        {(transcript || result || error) && (
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-            {transcript && (
-              <div>
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  You said
+        {/* ---------- Main ---------- */}
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-10 px-5 pt-10 pb-64 sm:pt-16">
+          {!hasConversation ? (
+            <section className="flex flex-col gap-10">
+              <div className="rise flex flex-col gap-5">
+                <span className="flex items-center gap-2 font-mono text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
+                  <span className="live-dot size-1.5 rounded-full bg-live" />
+                  {liveTotal ? `${liveTotal} ${t.live} · ` : ''}
+                  {t.eyebrow}
                 </span>
-                <p className="text-base font-medium text-slate-900 mt-0.5">“{transcript}”</p>
+                <h1 className="font-serif text-5xl leading-[1.02] tracking-tight text-balance sm:text-7xl">
+                  {t.title} <em className="text-muted-foreground">{t.titleEm}</em>
+                </h1>
+                <p className="max-w-xl text-base leading-relaxed text-muted-foreground text-pretty sm:text-lg">
+                  {t.lede}
+                </p>
               </div>
-            )}
 
-            {result?.reply_text && (
-              <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 flex items-start gap-2.5">
-                <Volume2 className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-semibold text-blue-950">{result.reply_text}</p>
-                  {result.origin_stop && result.dest_stop && (
-                    <p className="text-xs text-blue-700 mt-1">
-                      {result.feed === 'gsrtc' ? 'GSRTC Intercity' : 'Ahmedabad AMTS / BRTS'} •{' '}
-                      {result.origin_stop.stop_name} → {result.dest_stop.stop_name}
-                    </p>
+              <div className="rise rise-2 flex flex-col gap-1">
+                <SectionLabel>{t.tryThese}</SectionLabel>
+                <ul className="flex flex-col divide-y">
+                  {examples.map((ex) => (
+                    <li key={ex.text}>
+                      <button
+                        onClick={() => ask(ex.text)}
+                        className="group flex w-full items-center justify-between gap-4 py-4 text-left transition-colors hover:text-foreground"
+                      >
+                        <span className="text-lg sm:text-xl">{ex.text}</span>
+                        <span className="flex shrink-0 items-center gap-3">
+                          <span className="font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase">
+                            {ex.tag}
+                          </span>
+                          <ArrowUpRightIcon className="size-4 text-muted-foreground transition-transform duration-200 ease-[var(--ease-out)] group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          ) : (
+            <section className="flex flex-col gap-8">
+              {shownText && <Utterance label={t.youSaid} text={shownText} pending={listening} />}
+              {loading && !result && <ResultsSkeleton />}
+              {result && !listening && (
+                <>
+                  <ReplyCard key={result.reply_text} result={result} t={t} onReplay={() => speak(result.reply_text)} />
+                  {!hasVoice && !muted && <p className="-mt-4 text-xs text-muted-foreground">{t.noTtsVoice}</p>}
+                  <LiveBuses key={'lb' + result.reply_text} vehicles={result.live_vehicles} t={t} />
+                  {showMap && (
+                    <section className="rise rise-2 flex flex-col gap-3">
+                      <SectionLabel>{t.map}</SectionLabel>
+                      <LiveMap
+                        originStop={result.origin_stop}
+                        destStop={result.dest_stop}
+                        liveVehicles={result.live_vehicles}
+                      />
+                    </section>
                   )}
-                </div>
-              </div>
-            )}
+                  <Departures key={'dp' + result.reply_text} result={result} t={t} />
+                </>
+              )}
+            </section>
+          )}
 
-            {error && (
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs font-medium text-amber-900">
-                {error}
-              </div>
-            )}
-          </section>
-        )}
+          {error && (
+            <Alert variant="destructive" className="rise">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        {/* Live Map (for Ahmedabad or matched stops) */}
-        {(result?.origin_stop || result?.live_vehicles?.length > 0) && (
-          <section className="space-y-2">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                <Navigation className="w-4 h-4 text-blue-600" />
-                Live GPS Map
-              </h2>
-              {result?.live_vehicles?.length > 0 && (
-                <span className="text-xs text-emerald-700 font-semibold">
-                  {result.live_vehicles.length} active buses on route
+          <footer className="mt-auto flex flex-col gap-4 border-t pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              {t.data}{' '}
+              <a href="https://github.com/reclaimchennai/India_GTFS" target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                India_GTFS
+              </a>
+            </span>
+            <label className="flex items-center gap-2">
+              <span className="font-mono tracking-[0.1em] uppercase">{t.voiceEngine}</span>
+              <Select value={engine} onValueChange={setEngine}>
+                <SelectTrigger size="sm" className="w-auto min-w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {ASR_OPTIONS.map((o) => (
+                      <SelectItem
+                        key={o.id}
+                        value={o.id}
+                        disabled={(o.id === 'browser' && !browserSpeechSupported()) || (o.needsKey && !groqReady)}
+                      >
+                        {o.label}
+                        {o.needsKey && !groqReady ? ` (${t.keyNotSet})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </label>
+          </footer>
+        </main>
+
+        {/* ---------- Voice dock ---------- */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 bg-gradient-to-t from-background from-60% to-transparent pt-12 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="pointer-events-auto mx-auto flex max-w-3xl flex-col items-center gap-4 px-5">
+            <div className="flex flex-col items-center gap-2.5">
+              <button
+                onClick={voice.toggle}
+                disabled={busy}
+                aria-label={status}
+                aria-pressed={listening}
+                className={
+                  listening
+                    ? 'press relative flex size-18 items-center justify-center rounded-full bg-rec text-white shadow-lg outline-none focus-visible:ring-4 focus-visible:ring-ring/40'
+                    : 'press relative flex size-18 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg outline-none focus-visible:ring-4 focus-visible:ring-ring/40 disabled:opacity-70'
+                }
+              >
+                {listening && <span className="listening-ring absolute inset-0 rounded-full bg-rec" aria-hidden />}
+                <span className="relative">
+                  {busy ? <Spinner className="size-6" /> : listening ? <SquareIcon className="size-5 fill-current" /> : <MicIcon className="size-7" />}
                 </span>
-              )}
+              </button>
+              <span className="flex items-center gap-2 font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase" aria-live="polite">
+                {status}
+                {!listening && !busy && (
+                  <span className="hidden items-center gap-1.5 normal-case sm:inline-flex">
+                    · <Kbd>Space</Kbd>
+                  </span>
+                )}
+              </span>
             </div>
-            <LiveMap
-              originStop={result?.origin_stop}
-              destStop={result?.dest_stop}
-              liveVehicles={result?.live_vehicles}
-            />
-          </section>
-        )}
-
-        {/* Live Vehicles List */}
-        {result?.live_vehicles?.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-bold text-slate-800">Nearest Live Buses</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {result.live_vehicles.slice(0, 6).map((v) => (
-                <div
-                  key={v.vehicle_id}
-                  className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex items-center justify-between"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-xs font-bold">
-                        {v.route_short_name || v.route_id}
-                      </span>
-                      <span className="text-xs font-medium text-slate-500">#{v.label}</span>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-1 truncate max-w-[190px]">
-                      {v.route_long_name || 'Live GPS Tracked'}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-base font-bold text-emerald-700">
-                      {v.eta_min ? `${v.eta_min} min` : 'Live'}
-                    </span>
-                    <p className="text-[11px] text-slate-500">
-                      {v.distance_km ? `${v.distance_km} km` : `${v.speed_kmh} km/h`}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Scheduled Trips (AMTS / GSRTC) */}
-        {result?.trips?.length > 0 && (
-          <section className="space-y-2">
-            <h2 className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-slate-600" />
-              {result.feed === 'gsrtc' ? 'GSRTC Departures' : 'Scheduled Departures'}
-              {result.showing_next_day && (
-                <span className="text-xs font-normal text-amber-700">(Tomorrow earliest)</span>
-              )}
-            </h2>
-            <div className="space-y-2">
-              {result.trips.slice(0, 8).map((t) => (
-                <div
-                  key={t.trip_id}
-                  className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs font-bold">
-                        {t.route_short_name || t.agency_id}
-                      </span>
-                      <span className="text-xs font-semibold text-slate-700 truncate">
-                        {t.route_long_name || t.trip_headsign}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      {t.origin_name} → {t.dest_name}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="text-sm font-bold text-slate-900">
-                      {t.departure_time.slice(0, 5)}
-                    </span>
-                    <p className="text-[11px] text-slate-500">
-                      Arr {t.arrival_time.slice(0, 5)}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Text Fallback Input */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            runQuery(inputText)
-            setInputText('')
-          }}
-          className="flex gap-2 pt-2"
-        >
-          <input
-            type="text"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder="Type fallback (e.g. Kalupur se Paldi, Ahmedabad se Surat)"
-            className="flex-1 bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <button
-            type="submit"
-            disabled={processing || !inputText.trim()}
-            className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold disabled:opacity-40 flex items-center gap-1.5"
-          >
-            <Send className="w-4 h-4" />
-            Ask
-          </button>
-        </form>
-
-        <footer className="text-[11px] text-slate-400 text-center pt-2">
-          Transit data: AMTS, Ahmedabad Janmarg &amp; GSRTC via{' '}
-          <a
-            href="https://reclaimchennai.city"
-            target="_blank"
-            rel="noreferrer"
-            className="underline hover:text-slate-600"
-          >
-            reclaimchennai.city
-          </a>{' '}
-          (India_GTFS).
-        </footer>
-      </main>
-
-      {/* Bottom Anchored Hold/Tap-to-Talk Mic Bar */}
-      <div className="fixed bottom-0 inset-x-0 bg-gradient-to-t from-slate-50 via-slate-50/95 to-transparent pt-4 pb-5 px-4 flex flex-col items-center z-30 pointer-events-none">
-        <button
-          onClick={toggleMic}
-          disabled={processing}
-          className={`pointer-events-auto w-20 h-20 rounded-full flex items-center justify-center shadow-xl border-4 border-white transition transform active:scale-95 ${
-            recording
-              ? 'bg-red-600 text-white animate-pulse scale-105'
-              : processing
-              ? 'bg-amber-500 text-white'
-              : 'bg-blue-600 hover:bg-blue-700 text-white'
-          }`}
-          aria-label="Tap to speak"
-        >
-          {recording ? <MicOff className="w-8 h-8" /> : <Mic className="w-8 h-8" />}
-        </button>
-        <span className="mt-2 text-xs font-semibold text-slate-600 bg-white/90 px-3 py-0.5 rounded-full border border-slate-200 shadow-2xs">
-          {recording
-            ? 'Listening... Tap to stop'
-            : processing
-            ? 'Finding live buses...'
-            : 'Tap to speak (Hindi / Gujarati / English)'}
-        </span>
+            <form
+              className="w-full max-w-xl"
+              onSubmit={(e) => {
+                e.preventDefault()
+                ask(typed)
+                setTyped('')
+              }}
+            >
+              <InputGroup className="h-11 bg-card shadow-xs">
+                <InputGroupInput
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  placeholder={t.typeInstead}
+                  aria-label={t.typeInstead}
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton type="submit" variant="default" size="icon-xs" disabled={!typed.trim() || busy} aria-label={t.ask}>
+                    <ArrowUpIcon />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+            </form>
+          </div>
+        </div>
       </div>
-    </div>
+    </TooltipProvider>
   )
 }

@@ -1,92 +1,90 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+// Pins are drawn with CSS variables so they follow the light/dark theme.
+const stopIcon = (kind) =>
+  L.divIcon({
+    className: 'stop-pin',
+    html: `<span style="display:block;width:14px;height:14px;border-radius:999px;border:2px solid var(--foreground);background:${
+      kind === 'origin' ? 'var(--foreground)' : 'var(--background)'
+    };box-shadow:0 0 0 3px var(--background)"></span>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7],
+  })
+
+const busIcon = (label) =>
+  L.divIcon({
+    className: 'bus-pin',
+    html: `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;background:var(--live);color:#fff;font:600 11px/16px var(--font-mono);white-space:nowrap;box-shadow:0 1px 4px rgb(0 0 0 / .25)">${esc(
+      label
+    )}</span>`,
+    iconSize: [60, 20],
+    iconAnchor: [30, 10],
+  })
+
 export default function LiveMap({ originStop, destStop, liveVehicles }) {
-  const mapRef = useRef(null)
-  const instanceRef = useRef(null)
-  const layerRef = useRef(null)
+  const el = useRef(null)
+  const map = useRef(null)
+  const layer = useRef(null)
 
   useEffect(() => {
-    if (!mapRef.current || instanceRef.current) return
-    const map = L.map(mapRef.current, {
+    if (!el.current || map.current) return
+    const m = L.map(el.current, {
       center: [23.0225, 72.5714],
       zoom: 12,
-      zoomControl: true,
+      zoomControl: false,
+      scrollWheelZoom: false, // page scroll must not hijack the map; enabled after a click
     })
+    m.on('click', () => m.scrollWheelZoom.enable())
+    m.on('mouseout', () => m.scrollWheelZoom.disable())
+    L.control.zoom({ position: 'bottomright' }).addTo(m)
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap',
       maxZoom: 18,
-    }).addTo(map)
-    layerRef.current = L.layerGroup().addTo(map)
-    instanceRef.current = map
-
+    }).addTo(m)
+    layer.current = L.layerGroup().addTo(m)
+    map.current = m
     return () => {
-      map.remove()
-      instanceRef.current = null
+      m.remove()
+      map.current = null
     }
   }, [])
 
   useEffect(() => {
-    const map = instanceRef.current
-    const layer = layerRef.current
-    if (!map || !layer) return
-
-    layer.clearLayers()
-    const points = []
-
-    if (originStop?.lat && originStop?.lon) {
-      points.push([originStop.lat, originStop.lon])
-      L.circleMarker([originStop.lat, originStop.lon], {
-        radius: 9,
-        color: '#047857',
-        fillColor: '#10b981',
-        fillOpacity: 0.9,
-        weight: 3,
-      })
-        .bindPopup(`<b>Origin:</b> ${originStop.stop_name}`)
-        .addTo(layer)
+    const m = map.current
+    const g = layer.current
+    if (!m || !g) return
+    g.clearLayers()
+    const pts = []
+    const addStop = (s, kind) => {
+      if (!s?.lat || !s?.lon) return
+      pts.push([s.lat, s.lon])
+      L.marker([s.lat, s.lon], { icon: stopIcon(kind) }).bindTooltip(esc(s.stop_name)).addTo(g)
     }
-
-    if (destStop?.lat && destStop?.lon) {
-      points.push([destStop.lat, destStop.lon])
-      L.circleMarker([destStop.lat, destStop.lon], {
-        radius: 9,
-        color: '#b91c1c',
-        fillColor: '#ef4444',
-        fillOpacity: 0.9,
-        weight: 3,
-      })
-        .bindPopup(`<b>Destination:</b> ${destStop.stop_name}`)
-        .addTo(layer)
+    addStop(originStop, 'origin')
+    addStop(destStop, 'dest')
+    if (originStop?.lat && destStop?.lat) {
+      L.polyline(
+        [
+          [originStop.lat, originStop.lon],
+          [destStop.lat, destStop.lon],
+        ],
+        { className: 'route-line', weight: 1.5, dashArray: '4 6' }
+      ).addTo(g)
     }
-
     ;(liveVehicles || []).forEach((v) => {
       if (!v.lat || !v.lon) return
-      points.push([v.lat, v.lon])
-      const busIcon = L.divIcon({
-        className: 'bus-pin',
-        html: `<div style="background:#1d4ed8;color:#fff;font-size:11px;font-weight:700;padding:2px 6px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;">🚌 ${v.route_short_name || v.route_id}</div>`,
-        iconSize: [54, 24],
-        iconAnchor: [27, 12],
-      })
-      L.marker([v.lat, v.lon], { icon: busIcon })
-        .bindPopup(
-          `<b>Route ${v.route_short_name || v.route_id}</b><br/>Vehicle: ${v.label}<br/>ETA: ${v.eta_min ?? '?'} min (${v.distance_km ?? '?'} km)<br/>Speed: ${v.speed_kmh} km/h`
-        )
-        .addTo(layer)
+      pts.push([v.lat, v.lon])
+      L.marker([v.lat, v.lon], { icon: busIcon(v.route_short_name || v.route_id) })
+        .bindTooltip(`${esc(v.route_short_name || v.route_id)} · ${v.eta_min ?? '?'} min`)
+        .addTo(g)
     })
-
-    if (points.length >= 2) {
-      map.fitBounds(points, { padding: [36, 36], maxZoom: 14 })
-    } else if (points.length === 1) {
-      map.setView(points[0], 13)
-    }
+    if (pts.length >= 2) m.fitBounds(pts, { padding: [32, 32], maxZoom: 14 })
+    else if (pts.length === 1) m.setView(pts[0], 13)
   }, [originStop, destStop, liveVehicles])
 
-  return (
-    <div
-      ref={mapRef}
-      className="w-full h-60 rounded-2xl border border-slate-200 overflow-hidden shadow-sm z-0"
-    />
-  )
+  return <div ref={el} className="map-mono isolate h-64 w-full overflow-hidden rounded-xl border sm:h-72" />
 }
