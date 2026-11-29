@@ -18,6 +18,17 @@ INITIAL_PROMPT = (
     "Iskcon, Vastrapur, Bopal, Ranip, Sabarmati, GSRTC, AMTS, BRTS, Janmarg, "
     "Rajkot, Surat, Vadodara, Bhuj, Jamnagar, Bhavnagar, Gandhinagar, Mehsana."
 )
+# Whisper copies the prompt's script and vocabulary, so prime each language with a
+# natural question in its own script that contains common stop names.
+INITIAL_PROMPTS = {
+    "gu": "લાલ દરવાજા થી મણિનગર ની બસ ક્યારે છે? કાલુપુર, પાલડી, ગીતા મંદિર, ઇસ્કોન, વસ્ત્રાપુર, બોપલ, રાણીપ, સાબરમતી, અમદાવાદ થી રાજકોટ, સુરત, વડોદરા.",
+    "hi": "लाल दरवाजा से मणिनगर की बस कब है? कालूपुर, पालडी, गीता मंदिर, इस्कॉन, वस्त्रापुर, बोपल, राणिप, साबरमती, अहमदाबाद से राजकोट, सूरत, वडोदरा।",
+    "en": INITIAL_PROMPT,
+}
+
+
+def prompt_for(lang: Optional[str]) -> str:
+    return INITIAL_PROMPTS.get(lang or "", INITIAL_PROMPT)
 
 
 class LocalWhisperASR:
@@ -65,7 +76,7 @@ class LocalWhisperASR:
             segments, info = model.transcribe(
                 str(tmp_path),
                 language=wh_lang,
-                initial_prompt=INITIAL_PROMPT,
+                initial_prompt=prompt_for(wh_lang),
                 vad_filter=True,
                 beam_size=3,
             )
@@ -97,7 +108,7 @@ def transcribe_with_groq(
         "model": chosen_model,
         "temperature": "0",
         "response_format": "verbose_json",
-        "prompt": INITIAL_PROMPT,
+        "prompt": prompt_for(lang),
     }
     if lang in ("hi", "gu", "en"):
         data["language"] = lang

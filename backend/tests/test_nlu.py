@@ -16,7 +16,7 @@ PARSE_CASES = [
     ("मुझे कालूपुर से पालडी जाना है", "Kalupur", "Paldi"),
     ("इस्कॉन से नरोडा की अगली बस कब है", "Iskcon", "Naroda"),
     ("मणिनगर जाना है", "", "Maninagar"),
-    ("थलतेज से नरोडा", "थलतेज", "Naroda"),
+    ("थलतेज से नरोडा", "Thaltej", "Naroda"),
     ("Ahmedabad se Surat ki bus kab hai", "Ahmedabad", "Surat"),
     ("kalupur se paldi jana hai", "Kalupur", "Paldi"),
     # Gujarati - script (Chrome gu-IN output) and roman
@@ -28,6 +28,10 @@ PARSE_CASES = [
     # Indian English (word order varies)
     ("next bus from Iscon to Naroda", "Iskcon", "Naroda"),
     ("How do I get to Maninagar from Kalupur", "Kalupur", "Maninagar"),
+    # Landmarks without a stop of that name map to the nearest real stop
+    ("Kalupur to airport", "Kalupur", "Hansol"),
+    ("એરપોર્ટ થી પાલડી", "Hansol", "Paldi"),
+    ("मुझे एयरपोर्ट से मणिनगर जाना है", "Hansol", "Maninagar"),
     ("when is the next bus to Rajkot from Ahmedabad", "Ahmedabad", "Rajkot"),
     ("Ahmedabad to Vadodara evening bus", "Ahmedabad", "Vadodara"),
     ("Is there any bus from Bopal to Kalupur in the morning", "Bopal", "Kalupur"),
@@ -76,7 +80,17 @@ def main() -> int:
     for indic, latin in PHONETIC_PAIRS:
         check(phonetic_key(indic) == phonetic_key(latin), f"phonetic {indic} vs {latin}")
 
-    total = len(PARSE_CASES) + len(FOLLOW_UPS) + 1 + len(PHONETIC_PAIRS)
+    # Spoken reply for a journey with one change, and after-midnight clock times
+    from backend.app.responses import format_transfer_reply, hhmm
+    leg = {"leg1_route": "49-D", "leg2_route": "900-D", "transfer_name": "Paldi", "departure_time": "09:00:00",
+           "transfer_arrival": "09:29:00", "transfer_departure": "09:31:00", "arrival_time": "25:04:00"}
+    en = format_transfer_reply(leg, "Bopal", "Kalupur", "en")
+    check("route 49-D at 09:00" in en and "route 900-D at 09:31" in en and "01:04" in en, f"transfer en: {en}")
+    check("બસ બદલીને" in format_transfer_reply(leg, "Bopal", "Kalupur", "gu"), "transfer gu")
+    check("बस बदलकर" in format_transfer_reply(leg, "Bopal", "Kalupur", "hi"), "transfer hi")
+    check(hhmm("24:15:00") == "00:15", "hhmm after midnight")
+
+    total = len(PARSE_CASES) + len(FOLLOW_UPS) + 1 + len(PHONETIC_PAIRS) + 4
     print(f"{total - failures}/{total} passed")
     return 1 if failures else 0
 

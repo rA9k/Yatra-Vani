@@ -39,7 +39,7 @@ CASES = [
  ("en","How do I get to Maninagar from Kalupur","Kalupur","Maninagar"),
  ("en","when is the next bus to Rajkot from Ahmedabad","Ahmedabad","Rajkot"),
  ("en","Ahmedabad to Vadodara evening bus","Ahmedabad","Vadodara"),
- ("en","Vastrapur to Airport","Vastrapur","Airport"),
+ ("en","Vastrapur to Airport","Vastrapur","Hansol"),
  # --- stops NOT in the alias list (free-form stop names)
  ("en","Thaltej to Naroda","Thaltej","Naroda"),
  ("hi","थलतेज से नरोडा","Thaltej","Naroda"),
@@ -59,7 +59,7 @@ print(f"\nPARSE {ok_parse}/{len(CASES)}   ANSWERED(status ok) {ok_ans}/{len(CASE
 # ---- extra single-turn cases
 EXTRA = [
  ("hi","थलतेज से नरोडा","Thaltej","Naroda"),
- ("gu","ઘાટલોડિયા થી મણિનગર","Ghatlodia","Maninagar"),
+ ("gu","ઘાટલોડિયા થી મણિનગર","Prabhat Chowk","Maninagar"),
  ("hi","नवरंगपुरा से कालूपुर","Navrangpura","Kalupur"),
  ("gu","વાડજ થી પાલડી ની બસ","Wadaj","Paldi"),
  ("en","Kalupur to Rajkot","Kalupur","Rajkot"),

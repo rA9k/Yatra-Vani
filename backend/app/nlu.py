@@ -8,6 +8,22 @@ from typing import Dict, List, Optional, Tuple
 
 # Phonetic / Devanagari / Gujarati / common spelling variants -> canonical GTFS search terms
 PLACE_ALIASES: Dict[str, str] = {
+    # Landmarks with no stop of that name: map to the nearest real AMTS stop
+    "airport": "Hansol",  # SVPI airport is ~1.3 km from Hansol on Airport Road
+    "ahmedabad airport": "Hansol",
+    "sardar patel airport": "Hansol",
+    "એરપોર્ટ": "Hansol",
+    "एयरपोर्ट": "Hansol",
+    "हवाई अड्डा": "Hansol",
+    "हवाई अड्डे": "Hansol",
+    "વિમાનમથક": "Hansol",
+    "ghatlodia": "Prabhat Chowk",  # Ghatlodia has no stop of that name; Prabhat Chowk is its centre
+    "ghatlodiya": "Prabhat Chowk",
+    "ઘાટલોડિયા": "Prabhat Chowk",
+    "घाटलोडिया": "Prabhat Chowk",
+    "thaltej": "Thaltej",
+    "થલતેજ": "Thaltej",
+    "थलतेज": "Thaltej",
     # Major Gujarat cities (GSRTC)
     "amdavad": "Ahmedabad",
     "ahemadabad": "Ahmedabad",
@@ -111,9 +127,6 @@ PLACE_ALIASES: Dict[str, str] = {
     "sarangpur": "Sarangpur",
     "સારંગપુર": "Sarangpur",
     "सारंगपुर": "Sarangpur",
-    "airport": "Airport",
-    "એરપોર્ટ": "Airport",
-    "एयरपोर्ट": "Airport",
     "civil hospital": "Civil Hospital",
     "સિવિલ": "Civil Hospital",
     "सिविल": "Civil Hospital",
