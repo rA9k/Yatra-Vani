@@ -1,0 +1,12 @@
+# Keep host-specific and generated files out of the image. Without this, `COPY frontend/ ./`
+# would overwrite the Linux node_modules from `npm ci` with a Windows/macOS copy and break the build.
+**/node_modules
+frontend/dist
+.venv
+**/__pycache__
+**/*.pyc
+data
+.env
+.git
+*.log
+scripts

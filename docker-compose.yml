@@ -9,7 +9,9 @@ services:
       - whisper_cache:/root/.cache/huggingface
     environment:
       - GTFS_DATA_DIR=/data/gtfs
-      - WHISPER_MODEL_SIZE=base
+      - WHISPER_MODEL_SIZE=${WHISPER_MODEL_SIZE:-base}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}   # optional; app runs fully without it
+      - TZ=Asia/Kolkata
     restart: unless-stopped
 
 volumes:
