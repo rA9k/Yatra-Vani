@@ -1,0 +1,17 @@
+services:
+  yatra-vani:
+    build: .
+    container_name: yatra-vani
+    ports:
+      - "8000:8000"
+    volumes:
+      - gtfs_data:/data/gtfs
+      - whisper_cache:/root/.cache/huggingface
+    environment:
+      - GTFS_DATA_DIR=/data/gtfs
+      - WHISPER_MODEL_SIZE=base
+    restart: unless-stopped
+
+volumes:
+  gtfs_data:
+  whisper_cache:
