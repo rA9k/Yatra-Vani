@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import bisect
 import os
 import sqlite3
 import zipfile
@@ -406,6 +407,130 @@ class GTFSStore:
         rows = self.conn.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
 
+    def find_one_transfer(
+        self,
+        feed: str,
+        origin_stop_ids: List[str],
+        dest_stop_ids: List[str],
+        after_time: str,
+        first_leg_window_min: int = 90,
+        max_wait_min: int = 45,
+        min_change_min: int = 2,
+        options: int = 3,
+    ) -> List[dict]:
+        """Journeys with exactly one change of bus, best arrival first.
+
+        Leg 1 leaves an origin stop within the window; leg 2 leaves a stop with the
+        same *name* (opposite sides of a road have different ids) at least
+        min_change_min after leg 1 arrives and reaches a destination stop.
+        """
+        assert self.conn is not None
+        if not origin_stop_ids or not dest_stop_ids:
+            return []
+        start = _hms_to_s(after_time)
+        o_ph = ",".join("?" for _ in origin_stop_ids)
+        d_ph = ",".join("?" for _ in dest_stop_ids)
+
+        forward = self.conn.execute(
+            f"""
+            SELECT st1.trip_id, st1.stop_id, st1.departure_time, s2.stop_name, st2.stop_id, st2.arrival_time
+            FROM stop_times st1
+            CROSS JOIN stop_times st2 ON st2.feed = st1.feed AND st2.trip_id = st1.trip_id
+                               AND st2.stop_sequence > st1.stop_sequence
+            CROSS JOIN stops s2 ON s2.feed = st2.feed AND s2.stop_id = st2.stop_id
+            WHERE st1.feed = ? AND st1.stop_id IN ({o_ph})
+              AND st1.departure_time >= ? AND st1.departure_time <= ?
+            """,
+            [feed, *origin_stop_ids, _s_to_hms(start), _s_to_hms(start + first_leg_window_min * 60)],
+        ).fetchall()
+        if not forward:
+            return []
+
+        # First-leg arrivals per stop name, sorted by arrival (seconds) for binary search
+        reach: Dict[str, List[tuple]] = {}
+        for trip_id, o_stop, dep, name, x_stop, arr in forward:
+            reach.setdefault(name.strip().lower(), []).append((_hms_to_s(arr), trip_id, o_stop, dep, x_stop, arr, name))
+        reach_arr: Dict[str, List[int]] = {}
+        for key, rows in reach.items():
+            rows.sort()
+            reach_arr[key] = [r[0] for r in rows]
+
+        latest = start + (first_leg_window_min + max_wait_min) * 60 + 3 * 3600
+        backward = self.conn.execute(
+            f"""
+            SELECT st3.trip_id, s3.stop_name, st3.stop_id, st3.departure_time, st4.stop_id, st4.arrival_time
+            FROM stop_times st4
+            CROSS JOIN stop_times st3 ON st3.feed = st4.feed AND st3.trip_id = st4.trip_id
+                               AND st3.stop_sequence < st4.stop_sequence
+            CROSS JOIN stops s3 ON s3.feed = st3.feed AND s3.stop_id = st3.stop_id
+            WHERE st4.feed = ? AND st4.stop_id IN ({d_ph})
+              AND st3.departure_time >= ? AND st3.departure_time <= ?
+            """,
+            [feed, *dest_stop_ids, _s_to_hms(start), _s_to_hms(latest)],
+        ).fetchall()
+
+        o_set, d_set = set(origin_stop_ids), set(dest_stop_ids)
+        coords = {st.stop_id: (st.lat, st.lon) for st in self.stops_by_feed.get(feed, [])}
+        best: Dict[tuple, dict] = {}
+        for trip2, name, x2_stop, dep2, d_stop, arr2 in backward:
+            key = name.strip().lower()
+            arrs = reach_arr.get(key)
+            if arrs is None or x2_stop in o_set or x2_stop in d_set:
+                continue
+            dep2_s = _hms_to_s(dep2)
+            lo = bisect.bisect_left(arrs, dep2_s - max_wait_min * 60)
+            hi = bisect.bisect_right(arrs, dep2_s - min_change_min * 60)
+            if lo >= hi:
+                continue
+            # Among first legs that make this connection, take the earliest departure
+            choice = None
+            for arr1_s, trip1, o_stop, dep1, x1_stop, arr1, x_name in reach[key][lo:hi]:
+                if trip1 == trip2 or x1_stop in d_set:
+                    continue
+                # Same name is not enough: some names repeat across the city. Walkable only.
+                if x1_stop != x2_stop and _walk_m(coords.get(x1_stop), coords.get(x2_stop)) > 400:
+                    continue
+                if choice is None or dep1 < choice[3]:
+                    choice = (arr1_s, trip1, o_stop, dep1, x1_stop, arr1, x_name)
+            if choice is None:
+                continue
+            arr1_s, trip1, o_stop, dep1, x1_stop, arr1, x_name = choice
+            k = (trip1, trip2)
+            if k in best and best[k]["arrival_time"] <= arr2:
+                continue
+            best[k] = {
+                "leg1_trip_id": trip1, "origin_stop_id": o_stop, "departure_time": dep1,
+                "transfer_name": x_name, "transfer_arrive_stop_id": x1_stop, "transfer_arrival": arr1,
+                "leg2_trip_id": trip2, "transfer_depart_stop_id": x2_stop, "transfer_departure": dep2,
+                "dest_stop_id": d_stop, "arrival_time": arr2, "wait_min": (dep2_s - arr1_s) // 60,
+            }
+
+        ranked = sorted(best.values(), key=lambda c: (_hms_to_s(c["arrival_time"]), _hms_to_s(c["departure_time"])))
+        # Keep distinct route pairs so the options are real alternatives
+        trip_ids = list({c["leg1_trip_id"] for c in ranked[:200]} | {c["leg2_trip_id"] for c in ranked[:200]})
+        meta: Dict[str, dict] = {}
+        if trip_ids:
+            rows = self.conn.execute(
+                f"""SELECT t.trip_id, r.route_short_name, r.route_long_name, r.route_id, t.trip_headsign
+                    FROM trips t JOIN routes r ON r.feed = t.feed AND r.route_id = t.route_id
+                    WHERE t.feed = ? AND t.trip_id IN ({','.join('?' for _ in trip_ids)})""",
+                [feed, *trip_ids],
+            ).fetchall()
+            meta = {r[0]: {"route_short_name": r[1] or r[3], "route_long_name": r[2] or r[4] or ""} for r in rows}
+        out, seen_pairs = [], set()
+        for c in ranked:
+            m1, m2 = meta.get(c["leg1_trip_id"], {}), meta.get(c["leg2_trip_id"], {})
+            pair = (m1.get("route_short_name"), m2.get("route_short_name"), c["transfer_name"])
+            if pair in seen_pairs or (pair[0] and pair[0] == pair[1]):
+                continue
+            seen_pairs.add(pair)
+            c["leg1_route"], c["leg1_route_long"] = m1.get("route_short_name", ""), m1.get("route_long_name", "")
+            c["leg2_route"], c["leg2_route_long"] = m2.get("route_short_name", ""), m2.get("route_long_name", "")
+            out.append(c)
+            if len(out) >= options:
+                break
+        return out
+
     def get_stop(self, feed: str, stop_id: str) -> Optional[StopInfo]:
         for s in self.stops_by_feed.get(feed, []):
             if s.stop_id == stop_id:
@@ -430,3 +555,22 @@ class GTFSStore:
             t_cnt = self.conn.execute("SELECT COUNT(*) FROM trips WHERE feed=?", (feed,)).fetchone()[0]
             out[feed] = {"routes": r_cnt, "stops": s_cnt, "trips": t_cnt}
         return out
+
+
+def _hms_to_s(t: str) -> int:
+    h, m, *rest = (int(x) for x in t.split(":"))
+    return h * 3600 + m * 60 + (rest[0] if rest else 0)
+
+
+def _s_to_hms(sec: int) -> str:
+    return f"{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+
+
+def _walk_m(a, b) -> float:
+    """Straight-line metres between two (lat, lon) points; inf if unknown."""
+    if not a or not b:
+        return float("inf")
+    import math
+    dlat = math.radians(b[0] - a[0])
+    dlon = math.radians(b[1] - a[1]) * math.cos(math.radians((a[0] + b[0]) / 2))
+    return 6_371_000 * math.hypot(dlat, dlon)

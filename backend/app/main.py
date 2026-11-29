@@ -25,6 +25,7 @@ from .responses import (
     format_missing_slot_reply,
     format_no_results_reply,
     format_results_reply,
+    format_transfer_reply,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -325,7 +326,43 @@ def query_transit(req: QueryRequest):
             v["route_long_name"] = meta.get("route_long_name", "")
             v["agency_id"] = meta.get("agency_id", "AMTS")
 
+    # No direct bus: look for a journey with one change before giving up
+    transfers: list = []
+    transfer_stop = None
     if not trips:
+        city = feed == "ahmedabad"
+        kw = dict(first_leg_window_min=90 if city else 240, max_wait_min=45 if city else 120, min_change_min=3)
+        start = parsed.after_time or datetime.now(IST).strftime("%H:%M:%S")
+        transfers = gtfs_store.find_one_transfer(feed, o_ids, d_ids, start, **kw)
+        if not transfers and not window_is_tomorrow:
+            # Nothing tonight: early-morning service is thin, so try a few windows
+            for morning in ("05:30:00", "07:00:00", "08:30:00"):
+                transfers = gtfs_store.find_one_transfer(feed, o_ids, d_ids, morning, **kw)
+                if transfers:
+                    showing_next_day = True
+                    break
+        if transfers:
+            first = transfers[0]
+            primary_origin = gtfs_store.get_stop(feed, first["origin_stop_id"]) or primary_origin
+            primary_dest = gtfs_store.get_stop(feed, first["dest_stop_id"]) or primary_dest
+            transfer_stop = gtfs_store.get_stop(feed, first["transfer_arrive_stop_id"])
+            if feed == "ahmedabad" and transfer_stop:
+                # Live buses for the first leg: heading from the origin towards the change stop
+                x_ids = [s.stop_id for s in gtfs_store.stops_by_feed["ahmedabad"] if s.stop_name == transfer_stop.stop_name]
+                live_vehicles = _approaching_live_vehicles(o_ids, x_ids)
+                meta = gtfs_store.get_route_meta("ahmedabad", list({v["route_id"] for v in live_vehicles}))
+                for v in live_vehicles:
+                    m = meta.get(v["route_id"], {})
+                    v["route_short_name"] = m.get("route_short_name", v["route_id"])
+                    v["route_long_name"] = m.get("route_long_name", "")
+                    v["agency_id"] = m.get("agency_id", "AMTS")
+
+    if transfers:
+        status = "ok"
+        reply = format_transfer_reply(transfers[0], primary_origin.stop_name, primary_dest.stop_name, lang)
+        if showing_next_day:
+            reply += {"en": " (Tomorrow morning.)", "gu": " (આવતીકાલે સવારે.)"}.get(lang, " (कल सुबह।)")
+    elif not trips:
         reply = format_no_results_reply(primary_origin.stop_name, primary_dest.stop_name, feed, lang)
         status = "no_trips"
     else:
@@ -347,6 +384,7 @@ def query_transit(req: QueryRequest):
             first_route=first_route,
             live_eta_min=live_eta,
             live_count=len(live_vehicles),
+            next_day=showing_next_day,
         )
         if showing_next_day:
             reply += {
@@ -373,6 +411,12 @@ def query_transit(req: QueryRequest):
             "lon": primary_dest.lon,
         },
         "trips": trips[:12],
+        "transfers": transfers,
+        "transfer_stop": (
+            {"stop_id": transfer_stop.stop_id, "stop_name": transfer_stop.stop_name,
+             "lat": transfer_stop.lat, "lon": transfer_stop.lon}
+            if transfer_stop else None
+        ),
         "live_vehicles": live_vehicles[:20],
     }
 
