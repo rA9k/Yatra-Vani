@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="gu" translate="no">
   <head>
+    <script>
+      try {
+        var t = localStorage.getItem('yv-theme')
+        if (t === 'dark' || ((!t || t === 'system') && matchMedia('(prefers-color-scheme: dark)').matches))
+          document.documentElement.classList.add('dark')
+      } catch (e) {}
+    </script>
     <meta charset="UTF-8" />
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />

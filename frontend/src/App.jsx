@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUpIcon, ArrowUpRightIcon, MicIcon, SquareIcon, Volume2Icon, VolumeXIcon } from 'lucide-react'
+import {
+  ArrowUpIcon,
+  ArrowUpRightIcon,
+  MicIcon,
+  MonitorIcon,
+  MoonIcon,
+  SquareIcon,
+  SunIcon,
+  Volume2Icon,
+  VolumeXIcon,
+} from 'lucide-react'
 
 import LiveMap from '@/components/LiveMap'
 import { Departures, LiveBuses, ReplyCard, ResultsSkeleton, SectionLabel, Transfer, Utterance } from '@/components/Results'
@@ -49,14 +59,23 @@ export default function App() {
     writeLS('yv.lang', lang)
   }, [lang])
 
-  // Follow the OS colour scheme
+  // Theme: 'system' follows the device setting; 'light' and 'dark' are fixed. Remembered per device.
+  const [theme, setTheme] = useState(() => {
+    const v = readLS('yv-theme', 'system')
+    return ['system', 'light', 'dark'].includes(v) ? v : 'system'
+  })
   useEffect(() => {
+    writeLS('yv-theme', theme)
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => document.documentElement.classList.toggle('dark', mq.matches)
+    const apply = () =>
+      document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && mq.matches))
     apply()
+    if (theme !== 'system') return undefined
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [])
+  }, [theme])
+  const nextTheme = { system: 'light', light: 'dark', dark: 'system' }[theme]
+  const ThemeIcon = { system: MonitorIcon, light: SunIcon, dark: MoonIcon }[theme]
 
   useEffect(() => {
     const load = () =>
@@ -155,12 +174,12 @@ export default function App() {
                 setError('')
               }}
             >
-              <span className="font-serif text-2xl leading-none">Yatra Vani</span>
+              <span className="font-serif text-xl whitespace-nowrap leading-none sm:text-2xl">Yatra Vani</span>
               <span className="hidden font-mono text-[10px] tracking-[0.14em] text-muted-foreground uppercase sm:inline">
                 यात्रा वाणी
               </span>
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 sm:gap-2">
               <ToggleGroup
                 type="single"
                 size="sm"
@@ -191,6 +210,22 @@ export default function App() {
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent>{muted ? 'Unmute voice replies' : 'Mute voice replies'}</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="press"
+                    onClick={() => setTheme(nextTheme)}
+                    aria-label={`${t.theme}: ${t.themes[theme]}`}
+                  >
+                    <ThemeIcon />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {t.theme}: {t.themes[theme]}
+                </TooltipContent>
               </Tooltip>
             </div>
           </div>
