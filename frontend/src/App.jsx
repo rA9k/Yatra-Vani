@@ -7,12 +7,11 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Kbd } from '@/components/ui/kbd'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { browserSpeechSupported, useSpeech, useVoiceInput } from '@/hooks/useVoice'
-import { ASR_OPTIONS, EXAMPLES, LANGS, NLU_OPTIONS, STRINGS } from '@/lib/i18n'
+import { EXAMPLES, LANGS, STRINGS } from '@/lib/i18n'
 
 const readLS = (k, fallback) => {
   try {
@@ -31,8 +30,8 @@ const writeLS = (k, v) => {
 
 export default function App() {
   const [lang, setLang] = useState(() => readLS('yv.lang', 'gu'))
-  const [engine, setEngine] = useState(() => (browserSpeechSupported() ? 'browser' : 'local-base'))
-  const [nluProvider, setNluProvider] = useState('deterministic')
+  // Browser speech recognition when available, otherwise record and transcribe on our server
+  const [engine] = useState(() => (browserSpeechSupported() ? 'browser' : 'local-base'))
   const [muted, setMuted] = useState(false)
   const [health, setHealth] = useState(null)
   const [query, setQuery] = useState('')
@@ -92,7 +91,6 @@ export default function App() {
             prev_origin: result?.parsed?.origin || null,
             prev_destination: result?.parsed?.destination || null,
             carry_over: result?.status === 'needs_info',
-            nlu_provider: nluProvider,
           }),
         })
         if (res.status === 503) {
@@ -109,7 +107,7 @@ export default function App() {
         setLoading(false)
       }
     },
-    [lang, result, speak, t, nluProvider]
+    [lang, result, speak, t]
   )
 
   const voice = useVoiceInput({
@@ -138,7 +136,6 @@ export default function App() {
   const busy = loading || voice.status === 'transcribing'
   const status = listening ? t.listening : busy ? t.thinking : t.tapToSpeak
   const liveTotal = health?.live_amts?.vehicles_total
-  const groqReady = Boolean(health?.asr?.groq_key_set)
   const shownText = listening ? voice.interim : query
   const hasConversation = Boolean(shownText || result || loading)
   const showMap = result && (result.origin_stop || result.live_vehicles?.length) && result.status === 'ok'
@@ -272,58 +269,13 @@ export default function App() {
             </Alert>
           )}
 
-          <footer className="mt-auto flex flex-col gap-4 border-t pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <footer className="mt-auto border-t pt-6 text-xs text-muted-foreground">
             <span>
               {t.data}{' '}
               <a href="https://github.com/reclaimchennai/India_GTFS" target="_blank" rel="noreferrer" className="underline underline-offset-4">
                 India_GTFS
               </a>
             </span>
-            <div className="flex flex-wrap items-center gap-4">
-            <label className="flex items-center gap-2">
-              <span className="font-mono tracking-[0.1em] uppercase">{t.understanding}</span>
-              <Select value={nluProvider} onValueChange={setNluProvider}>
-                <SelectTrigger size="sm" className="w-auto min-w-36">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {NLU_OPTIONS.map((o) => {
-                      const missing = o.keyFlag && !health?.nlu?.[o.keyFlag]
-                      return (
-                        <SelectItem key={o.id} value={o.id} disabled={Boolean(missing)}>
-                          {o.label}
-                          {missing ? ` (${t.keyNotSet})` : ''}
-                        </SelectItem>
-                      )
-                    })}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="flex items-center gap-2">
-              <span className="font-mono tracking-[0.1em] uppercase">{t.voiceEngine}</span>
-              <Select value={engine} onValueChange={setEngine}>
-                <SelectTrigger size="sm" className="w-auto min-w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {ASR_OPTIONS.map((o) => (
-                      <SelectItem
-                        key={o.id}
-                        value={o.id}
-                        disabled={(o.id === 'browser' && !browserSpeechSupported()) || (o.needsKey && !groqReady)}
-                      >
-                        {o.label}
-                        {o.needsKey && !groqReady ? ` (${t.keyNotSet})` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </label>
-            </div>
           </footer>
         </main>
 

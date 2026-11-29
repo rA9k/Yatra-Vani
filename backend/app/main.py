@@ -15,13 +15,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .asr import LocalWhisperASR, transcribe_with_groq
+from .asr import LocalWhisperASR
 
 load_dotenv()
 from .gtfs_loader import GTFSStore
 from .gtfs_rt import LiveTransitPoller, haversine_km
-from .llm_nlu import nlu_status, parse_with_nlu_provider
-from .nlu import IST
+from .nlu import IST, parse_utterance
 from .responses import (
     format_missing_slot_reply,
     format_no_results_reply,
@@ -77,7 +76,6 @@ class QueryRequest(BaseModel):
     prev_destination: Optional[str] = None
     carry_over: bool = False
     feed_override: Optional[str] = None  # "ahmedabad" or "gsrtc"
-    nlu_provider: str = "deterministic"  # "deterministic" or "groq" (needs GROQ_API_KEY)
 
 
 def _require_data() -> None:
@@ -94,7 +92,6 @@ def health():
         "gtfs": gtfs_store.stats() if gtfs_store.ready else {},
         "live_amts": live_poller.get_status(),
         "asr": local_asr.status(),
-        "nlu": nlu_status(),
     }
 
 
@@ -122,30 +119,17 @@ def suggest_stops(feed: str = "ahmedabad", q: str = "", limit: int = 6):
 async def transcribe_audio(
     file: UploadFile = File(...),
     lang: Optional[str] = Form(default=None),
-    engine: str = Form(default="local-base"),
 ):
     audio_bytes = await file.read()
     if len(audio_bytes) < 500:
         raise HTTPException(status_code=400, detail="Audio recording too short.")
     suffix = Path(file.filename or "audio.webm").suffix or ".webm"
     try:
-        if engine in ("whisper-large-v3", "whisper-large-v3-turbo"):
-            text, detected_lang = transcribe_with_groq(
-                audio_bytes,
-                filename=file.filename or f"audio{suffix}",
-                model=engine,
-                lang=lang,
-            )
-            used_engine = f"groq:{engine}"
-        else:
-            text, detected_lang = local_asr.transcribe_bytes(audio_bytes, suffix=suffix, lang=lang)
-            used_engine = "faster-whisper-local"
-    except PermissionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        text, detected_lang = local_asr.transcribe_bytes(audio_bytes, suffix=suffix, lang=lang)
     except Exception as exc:
         logger.exception("ASR failed")
         raise HTTPException(status_code=500, detail=f"ASR error: {exc}") from exc
-    return {"transcript": text, "language": detected_lang, "engine": used_engine}
+    return {"transcript": text, "language": detected_lang, "engine": "faster-whisper-local"}
 
 
 def _dedupe_trips(trips: list) -> list:
@@ -216,9 +200,8 @@ def _approaching_live_vehicles(o_ids: list, d_ids: list) -> list:
 def query_transit(req: QueryRequest):
     _require_data()
     lang = req.lang if req.lang in ("hi", "gu", "en") else "hi"
-    parsed, used_nlu = parse_with_nlu_provider(
+    parsed = parse_utterance(
         req.text,
-        provider=req.nlu_provider,
         prev_origin=req.prev_origin,
         prev_destination=req.prev_destination,
         carry_over=req.carry_over,
@@ -228,8 +211,7 @@ def query_transit(req: QueryRequest):
         reply = format_missing_slot_reply(parsed.missing_slots, lang, parsed.origin, parsed.destination)
         return {
             "status": "needs_info",
-            "nlu_used": used_nlu,
-        "parsed": parsed.__dict__,
+            "parsed": parsed.__dict__,
             "reply_text": reply,
             "feed": parsed.mode_hint,
             "origin_stop": None,
@@ -281,8 +263,7 @@ def query_transit(req: QueryRequest):
         reply = format_no_results_reply(parsed.origin or "", parsed.destination or "", feed, lang)
         return {
             "status": "no_stop_match",
-            "nlu_used": used_nlu,
-        "parsed": parsed.__dict__,
+            "parsed": parsed.__dict__,
             "reply_text": reply,
             "feed": feed,
             "origin_stop": None,
@@ -400,7 +381,6 @@ def query_transit(req: QueryRequest):
 
     return {
         "status": status,
-        "nlu_used": used_nlu,
         "parsed": parsed.__dict__,
         "reply_text": reply,
         "feed": feed,

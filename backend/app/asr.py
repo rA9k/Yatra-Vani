@@ -1,4 +1,4 @@
-"""Zero-key on-server Speech-to-Text (faster-whisper) + optional Groq Whisper models."""
+"""Zero-key on-server speech-to-text (faster-whisper), the fallback when the browser has no speech recognition."""
 from __future__ import annotations
 
 import logging
@@ -7,12 +7,9 @@ import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
 
-import httpx
-
 logger = logging.getLogger("yatra_vani.asr")
 
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base")
-GROQ_TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 INITIAL_PROMPT = (
     "Ahmedabad, Amdavad, Kalupur, Paldi, Maninagar, Lal Darwaja, Geeta Mandir, "
     "Iskcon, Vastrapur, Bopal, Ranip, Sabarmati, GSRTC, AMTS, BRTS, Janmarg, "
@@ -62,7 +59,6 @@ class LocalWhisperASR:
             "loaded": self._model is not None,
             "error": self._load_error,
             "requires_api_key": False,
-            "groq_key_set": bool(os.getenv("GROQ_API_KEY", "").strip()),
         }
 
     def transcribe_bytes(self, audio_bytes: bytes, suffix: str = ".webm", lang: Optional[str] = None) -> Tuple[str, str]:
@@ -88,41 +84,3 @@ class LocalWhisperASR:
                 tmp_path.unlink(missing_ok=True)
             except Exception:
                 pass
-
-
-def transcribe_with_groq(
-    audio_bytes: bytes,
-    filename: str = "audio.webm",
-    model: str = "whisper-large-v3",
-    lang: Optional[str] = None,
-) -> Tuple[str, str]:
-    """Optional Groq Whisper API transcription when GROQ_API_KEY is set."""
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not api_key:
-        raise PermissionError("GROQ_API_KEY not set — switch to Local Whisper or Browser Voice.")
-
-    allowed_models = {"whisper-large-v3", "whisper-large-v3-turbo"}
-    chosen_model = model if model in allowed_models else "whisper-large-v3"
-
-    data = {
-        "model": chosen_model,
-        "temperature": "0",
-        "response_format": "verbose_json",
-        "prompt": prompt_for(lang),
-    }
-    if lang in ("hi", "gu", "en"):
-        data["language"] = lang
-
-    with httpx.Client(timeout=30.0) as client:
-        resp = client.post(
-            GROQ_TRANSCRIBE_URL,
-            headers={"Authorization": f"Bearer {api_key}"},
-            data=data,
-            files={"file": (filename, audio_bytes, "audio/webm")},
-        )
-        if resp.status_code == 401:
-            raise PermissionError("Invalid GROQ_API_KEY.")
-        resp.raise_for_status()
-        payload = resp.json()
-
-    return (payload.get("text") or "").strip(), payload.get("language") or (lang or "hi")

@@ -10,8 +10,6 @@ services:
     environment:
       - GTFS_DATA_DIR=/data/gtfs
       - WHISPER_MODEL_SIZE=${WHISPER_MODEL_SIZE:-base}
-      - GROQ_API_KEY=${GROQ_API_KEY:-}   # optional; app runs fully without it
-      - GROQ_NLU_MODEL=${GROQ_NLU_MODEL:-openai/gpt-oss-20b}
       - TZ=Asia/Kolkata
     restart: unless-stopped
 
