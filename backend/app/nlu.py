@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
 # Phonetic / Devanagari / Gujarati / common spelling variants -> canonical GTFS search terms
@@ -149,41 +149,84 @@ class ParsedQuery:
     missing_slots: List[str] = field(default_factory=list)
 
 
+_INDIC = "\u0900-\u097F\u0A80-\u0AFF"
+IST = timezone(timedelta(hours=5, minutes=30))  # containers run in UTC; buses run on IST
+PLACE = rf"[a-zA-Z{_INDIC}\s\.\-']+?"
+# Words that end a place phrase (Hindi / Gujarati / English particles, time words, question words)
+_TERMS = (
+    "ki|ke|ka|ko|ni|no|na|nu|nai|mate|liye|wali|wala|bus|buses|gsrtc|amts|brts|kab|kyare|kitne|"
+    "when|next|agli|subah|shaam|raat|abhi|jaane|javu|jana|jaana|jaani|aayegi|aavse|hai|che|chhe|"
+    "evening|morning|night|afternoon|now|today|tonight|tomorrow|please|at|after|before|around|by|in|on|the|"
+    "jati|jaati|jaata|milegi|malse|kaun|kon|kai|which|timing|time|schedule|"
+    "की|के|का|को|तक|जाने|जाना|जानी|जाती|जाता|बस|कब|कौन|वाली|है|अभी|अगली|सुबह|शाम|रात|मिलेगी|"
+    "ની|નો|ના|નું|માટે|બસ|ક્યારે|જવું|જવાનું|જાય|છે|સવારે|સાંજે|રાત્રે|અત્યારે|હમણાં|કઈ|કેટલા|મળશે"
+)
+_END = rf"(?=\s+(?:{_TERMS})(?=[\s?.!,]|$)|\s*[?.!,]|\s*$)"
+
+
+def _alias_pattern(key: str) -> str:
+    if re.search(rf"[{_INDIC}]", key):
+        return rf"(?<![{_INDIC}]){re.escape(key)}(?![{_INDIC}])"
+    return rf"(?<![a-z]){re.escape(key)}(?![a-z])"
+
+
+_ALIAS_RES = [
+    (re.compile(_alias_pattern(k)), v) for k, v in sorted(PLACE_ALIASES.items(), key=lambda kv: -len(kv[0]))
+]
+
+
 def _normalize_aliases(text: str) -> str:
     low = text.lower().strip()
-    # Sort longer keys first so multi-word names match before single words
-    for k in sorted(PLACE_ALIASES.keys(), key=len, reverse=True):
-        if k in low:
-            low = low.replace(k, f" {PLACE_ALIASES[k]} ")
+    # Gujarati often attaches "થી" (from): "અમદાવાદથી" -> "અમદાવાદ થી"
+    low = re.sub(r"(?<=[\u0A80-\u0AFF])થી(?=[\s?.!,]|$)", " થી", low)
+    # Longer keys first so multi-word names match before single words; whole words only
+    # (so "anand" no longer eats the start of "anandnagar")
+    for rx, canon in _ALIAS_RES:
+        low = rx.sub(f" {canon} ", low)
     return re.sub(r"\s+", " ", low).strip()
+
+
+def _has_word(low: str, words) -> bool:
+    for w in words:
+        if re.search(rf"[{_INDIC}]", w):
+            if w in low:
+                return True
+        elif re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", low):
+            return True
+    return False
 
 
 def _extract_time_window(text: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     low = text.lower()
-    now_str = datetime.now().strftime("%H:%M:%S")
-    if any(w in low for w in ["subah", "morning", "savare", "સવારે", "सुबह"]):
+    now_str = datetime.now(IST).strftime("%H:%M:%S")
+    if _has_word(low, ["subah", "morning", "savare", "સવારે", "सुबह"]):
         return "morning", "05:00:00", "11:59:59"
-    if any(w in low for w in ["dopahar", "afternoon", "bapore", "બપોરે", "दोपहर"]):
+    if _has_word(low, ["dopahar", "afternoon", "bapore", "બપોરે", "दोपहर"]):
         return "afternoon", "12:00:00", "16:59:59"
-    if any(w in low for w in ["shaam", "evening", "sanje", "સાંજે", "शाम"]):
+    if _has_word(low, ["shaam", "sham", "evening", "sanje", "સાંજે", "शाम"]):
         return "evening", "17:00:00", "20:59:59"
-    if any(w in low for w in ["raat", "night", "ratre", "રાત્રે", "रात"]):
+    if _has_word(low, ["raat", "night", "tonight", "ratre", "રાત્રે", "रात"]):
         return "night", "20:00:00", "23:59:59"
-    if any(w in low for w in ["abhi", "now", "agli", "next", "અત્યારે", "હમણાં", "अभी", "अगली"]):
+    if _has_word(low, ["abhi", "now", "agli", "next", "અત્યારે", "હમણાં", "अभी", "अगली"]):
         return "now", now_str, None
     return None, now_str, None
 
 
+_CONNECT = r"(?:se|thi|to|से|थी|થી|सें)"
+
+
 def _extract_from_to(normalized: str) -> Tuple[Optional[str], Optional[str]]:
-    # Patterns: "<origin> se <dest>", "<origin> thi <dest>", "<origin> to <dest>", "<origin> થી <dest>", "<origin> से <dest>"
+    # (pattern, origin group, destination group). English word order varies, so try explicit
+    # "from X to Y" / "to Y from X" before the generic "<origin> se/thi/to <dest>".
     patterns = [
-        r"([a-zA-Z\s\.]+?)\s+(?:se|thi|to|from|थी|થી|से)\s+([a-zA-Z\s\.]+?)(?:\s+(?:ki|ke|ka|ni|no|nu|mate|liye|wali|bus|gsrtc|amts|brts|kab|kyare|when|next|agli|subah|shaam|raat|abhi|jaane|javu|jana|aayegi|aavse|hai|che|chhe)|$)",
+        (rf"(?<![a-z])from\s+({PLACE})\s+to\s+({PLACE}){_END}", 1, 2),
+        (rf"(?<![a-z])to\s+({PLACE})\s+from\s+({PLACE}){_END}", 2, 1),
+        (rf"({PLACE})\s+{_CONNECT}\s+({PLACE}){_END}", 1, 2),
     ]
-    for pat in patterns:
-        m = re.search(pat, normalized, re.IGNORECASE)
-        if m:
-            o = _clean_place_phrase(m.group(1))
-            d = _clean_place_phrase(m.group(2))
+    for pat, gi_o, gi_d in patterns:
+        for m in re.finditer(pat, normalized, re.IGNORECASE):
+            o = _clean_place_phrase(m.group(gi_o))
+            d = _clean_place_phrase(m.group(gi_d))
             if o and d and o.lower() != d.lower():
                 return o, d
 
@@ -191,25 +234,37 @@ def _extract_from_to(normalized: str) -> Tuple[Optional[str], Optional[str]]:
     found: List[Tuple[int, str]] = []
     seen = set()
     for canon in set(PLACE_ALIASES.values()):
-        idx = normalized.lower().find(canon.lower())
-        if idx != -1 and canon not in seen:
+        mm = re.search(rf"(?<![a-zA-Z]){re.escape(canon)}(?![a-zA-Z])", normalized)
+        if mm and canon not in seen:
             seen.add(canon)
-            found.append((idx, canon))
+            found.append((mm.start(), canon))
     found.sort(key=lambda x: x[0])
     if len(found) >= 2:
         return found[0][1], found[1][1]
     if len(found) == 1:
         return found[0][1], None
+    # Single unknown place before a "go" verb: "थलतेज जाना है", "thaltej javu che"
+    m = re.search(rf"({PLACE})\s+(?:jana|jaana|javu|jvu|jau|जाना|जाऊं|જવું|જાઉં|જાવું)", normalized)
+    if m:
+        place = _clean_place_phrase(m.group(1))
+        if place:
+            return place, None
     return None, None
 
 
+_STOP_WORDS = {
+    "mujhe", "mare", "maare", "hu", "hun", "main", "mai", "i", "we", "want", "go", "going", "from",
+    "bhai", "hello", "hi", "please", "aaj", "kal", "today", "tomorrow", "bus", "buses", "gsrtc",
+    "amts", "brts", "to", "the", "a", "an", "is", "are", "next", "when", "how", "do", "does", "get",
+    "what", "which", "there", "any", "me", "my", "need", "reach", "can", "take", "will", "for",
+    "evening", "morning", "night", "afternoon", "now", "tell", "show", "find", "first", "last",
+    "kya", "koi", "mane", "aapde", "mate", "station", "stand", "stop",
+    "કે", "મારે", "હું", "મને", "આજે", "કોઈ", "मुझे", "मैं", "हमें", "मेरे", "आज", "कोई", "क्या", "जाना", "जानी",
+}
+
+
 def _clean_place_phrase(phrase: str) -> str:
-    stop_words = {
-        "mujhe", "mare", "hu", "main", "i", "want", "go", "from", "bhai", "hello",
-        "please", "aaj", "kal", "today", "tomorrow", "bus", "gsrtc", "amts", "brts",
-        "કે", "મારે", "હું", "मुझे", "मैं", "जाना", "जानी",
-    }
-    words = [w for w in phrase.strip(" .,?!").split() if w.lower() not in stop_words]
+    words = [w for w in phrase.strip(" .,?!").split() if w.lower() not in _STOP_WORDS]
     return " ".join(words[-3:]).strip()
 
 
@@ -223,7 +278,7 @@ def parse_utterance(
     norm = _normalize_aliases(text)
     low = norm.lower()
 
-    is_correction = any(w in low for w in ["nahi", "naa", "change", "badlo", "નહીં", "नहीं", "instead"])
+    is_correction = _has_word(low, ["nahi", "nahin", "naa", "change", "badlo", "નહીં", "नहीं", "instead", "not"])
     tw, after_t, before_t = _extract_time_window(text)
 
     origin, dest = _extract_from_to(norm)
@@ -231,7 +286,7 @@ def parse_utterance(
     # Handle "X nahi, Y" / "not X, Y" correction pattern explicitly
     if is_correction:
         corr_m = re.search(
-            r"([a-zA-Z\s\.]+?)\s+(?:nahi|naa|નહીં|नहीं)\s*[, ]*\s*([a-zA-Z\s\.]+)",
+            rf"({PLACE})\s+(?:nahi|nahin|naa|not|નહીં|नहीं)\s*[, ]*\s*({PLACE})(?:\s+(?:{_TERMS}).*)?$",
             norm,
             re.IGNORECASE,
         )
@@ -252,12 +307,13 @@ def parse_utterance(
             origin = prev_origin
     else:
         # If only one place is mentioned with "jaana hai / javu che / jau che / go to", it's the destination
-        if origin and not dest and any(
-            w in low for w in ["jaana", "jana", "javu", "jvu", "jau", "jao", "go to", "जाना", "जाऊं", "જવું", "જાઉં", "જાવું"]
-        ):
+        if origin and not dest and _has_word(low, ["jaana", "jana", "javu", "jvu", "jau", "jao", "go to", "to", "tak", "sudhi", "जाना", "जाऊं", "तक", "જવું", "જાઉં", "જાવું", "સુધી"]):
             dest = origin
             origin = prev_origin if carry_over else None
         elif carry_over:
+            # We asked "where to from <prev_origin>?" and the user answered with just one place
+            if origin and not dest and prev_origin and not prev_destination and origin != prev_origin:
+                origin, dest = prev_origin, origin
             if not origin and prev_origin:
                 origin = prev_origin
             if not dest and prev_destination:

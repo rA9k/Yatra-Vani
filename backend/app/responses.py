@@ -55,9 +55,11 @@ def format_results_reply(
                     f"સૌથી નજીકની બસ {first_route} અંદાજે {live_eta_min} મિનિટમાં પહોંચશે."
                 )
             if lang == "en":
+                buses = "bus is" if live_count == 1 else "buses are"
+                mins = "minute" if live_eta_min == 1 else "minutes"
                 return (
-                    f"{live_count} live buses are running from {origin} to {destination}. "
-                    f"Nearest bus on route {first_route} arrives in about {live_eta_min} minutes."
+                    f"{live_count} live {buses} on the way from {origin} to {destination}. "
+                    f"Nearest bus on route {first_route} arrives in about {live_eta_min} {mins}."
                 )
             return (
                 f"{origin} से {destination} के लिए {live_count} लाइव बस चल रही हैं। "
@@ -66,12 +68,12 @@ def format_results_reply(
         if lang == "gu":
             return f"{origin} થી {destination} માટે {trips_count} બસ ટાઇમટેબલમાં છે. આગલી બસ {first_route}, {dep_short} વાગ્યે છે."
         if lang == "en":
-            return f"Found {trips_count} buses from {origin} to {destination}. Next scheduled bus is route {first_route} at {dep_short}."
-        return f"{origin} से {destination} के लिए {trips_count} बसें मिलीं। अगली बस रूट {first_route}, {dep_short} बजे है।"
+            return f"Found {trips_count} bus{'' if trips_count == 1 else 'es'} from {origin} to {destination} later today. Next scheduled bus is route {first_route} at {dep_short}."
+        return f"{origin} से {destination} के लिए {trips_count} {'बस' if trips_count == 1 else 'बसें'} मिलीं। अगली बस रूट {first_route}, {dep_short} बजे है।"
 
     # GSRTC
     if lang == "gu":
         return f"{origin} થી {destination} માટે {trips_count} GSRTC બસ ઉપલબ્ધ છે. આગલી બસ {dep_short} વાગ્યે ઉપડશે."
     if lang == "en":
-        return f"Found {trips_count} GSRTC buses from {origin} to {destination}. Next departure is at {dep_short}."
+        return f"Found {trips_count} GSRTC bus{'' if trips_count == 1 else 'es'} from {origin} to {destination}. Next departure is at {dep_short}."
     return f"{origin} से {destination} के लिए {trips_count} GSRTC बसें मिली हैं। अगली बस {dep_short} बजे छूटेगी।"
