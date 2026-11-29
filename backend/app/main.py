@@ -20,7 +20,8 @@ from .asr import LocalWhisperASR, transcribe_with_groq
 load_dotenv()
 from .gtfs_loader import GTFSStore
 from .gtfs_rt import LiveTransitPoller, haversine_km
-from .nlu import IST, parse_utterance
+from .llm_nlu import nlu_status, parse_with_nlu_provider
+from .nlu import IST
 from .responses import (
     format_missing_slot_reply,
     format_no_results_reply,
@@ -76,6 +77,7 @@ class QueryRequest(BaseModel):
     prev_destination: Optional[str] = None
     carry_over: bool = False
     feed_override: Optional[str] = None  # "ahmedabad" or "gsrtc"
+    nlu_provider: str = "deterministic"  # "deterministic", "ollama", "groq" (LLMs need a key)
 
 
 def _require_data() -> None:
@@ -92,6 +94,7 @@ def health():
         "gtfs": gtfs_store.stats() if gtfs_store.ready else {},
         "live_amts": live_poller.get_status(),
         "asr": local_asr.status(),
+        "nlu": nlu_status(),
     }
 
 
@@ -213,8 +216,9 @@ def _approaching_live_vehicles(o_ids: list, d_ids: list) -> list:
 def query_transit(req: QueryRequest):
     _require_data()
     lang = req.lang if req.lang in ("hi", "gu", "en") else "hi"
-    parsed = parse_utterance(
+    parsed, used_nlu = parse_with_nlu_provider(
         req.text,
+        provider=req.nlu_provider,
         prev_origin=req.prev_origin,
         prev_destination=req.prev_destination,
         carry_over=req.carry_over,
@@ -224,7 +228,8 @@ def query_transit(req: QueryRequest):
         reply = format_missing_slot_reply(parsed.missing_slots, lang, parsed.origin, parsed.destination)
         return {
             "status": "needs_info",
-            "parsed": parsed.__dict__,
+            "nlu_used": used_nlu,
+        "parsed": parsed.__dict__,
             "reply_text": reply,
             "feed": parsed.mode_hint,
             "origin_stop": None,
@@ -276,7 +281,8 @@ def query_transit(req: QueryRequest):
         reply = format_no_results_reply(parsed.origin or "", parsed.destination or "", feed, lang)
         return {
             "status": "no_stop_match",
-            "parsed": parsed.__dict__,
+            "nlu_used": used_nlu,
+        "parsed": parsed.__dict__,
             "reply_text": reply,
             "feed": feed,
             "origin_stop": None,
@@ -394,6 +400,7 @@ def query_transit(req: QueryRequest):
 
     return {
         "status": status,
+        "nlu_used": used_nlu,
         "parsed": parsed.__dict__,
         "reply_text": reply,
         "feed": feed,

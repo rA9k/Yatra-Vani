@@ -12,7 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { browserSpeechSupported, useSpeech, useVoiceInput } from '@/hooks/useVoice'
-import { ASR_OPTIONS, EXAMPLES, LANGS, STRINGS } from '@/lib/i18n'
+import { ASR_OPTIONS, EXAMPLES, LANGS, NLU_OPTIONS, STRINGS } from '@/lib/i18n'
 
 const readLS = (k, fallback) => {
   try {
@@ -32,6 +32,7 @@ const writeLS = (k, v) => {
 export default function App() {
   const [lang, setLang] = useState(() => readLS('yv.lang', 'gu'))
   const [engine, setEngine] = useState(() => (browserSpeechSupported() ? 'browser' : 'local-base'))
+  const [nluProvider, setNluProvider] = useState('deterministic')
   const [muted, setMuted] = useState(false)
   const [health, setHealth] = useState(null)
   const [query, setQuery] = useState('')
@@ -91,6 +92,7 @@ export default function App() {
             prev_origin: result?.parsed?.origin || null,
             prev_destination: result?.parsed?.destination || null,
             carry_over: result?.status === 'needs_info',
+            nlu_provider: nluProvider,
           }),
         })
         if (res.status === 503) {
@@ -107,7 +109,7 @@ export default function App() {
         setLoading(false)
       }
     },
-    [lang, result, speak, t]
+    [lang, result, speak, t, nluProvider]
   )
 
   const voice = useVoiceInput({
@@ -277,6 +279,28 @@ export default function App() {
                 India_GTFS
               </a>
             </span>
+            <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2">
+              <span className="font-mono tracking-[0.1em] uppercase">{t.understanding}</span>
+              <Select value={nluProvider} onValueChange={setNluProvider}>
+                <SelectTrigger size="sm" className="w-auto min-w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {NLU_OPTIONS.map((o) => {
+                      const missing = o.keyFlag && !health?.nlu?.[o.keyFlag]
+                      return (
+                        <SelectItem key={o.id} value={o.id} disabled={Boolean(missing)}>
+                          {o.label}
+                          {missing ? ` (${t.keyNotSet})` : ''}
+                        </SelectItem>
+                      )
+                    })}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </label>
             <label className="flex items-center gap-2">
               <span className="font-mono tracking-[0.1em] uppercase">{t.voiceEngine}</span>
               <Select value={engine} onValueChange={setEngine}>
@@ -299,6 +323,7 @@ export default function App() {
                 </SelectContent>
               </Select>
             </label>
+            </div>
           </footer>
         </main>
 

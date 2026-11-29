@@ -36,6 +36,7 @@ export const STRINGS = {
     changeAt: (x, w) => `${x} पर बस बदलें · ${w} मिनट रुकना`,
     otherWays: 'और विकल्प',
     voiceEngine: 'आवाज़ पहचान',
+    understanding: 'समझ',
     keyNotSet: 'key not set',
     noTtsVoice: 'इस डिवाइस पर हिंदी आवाज़ इंस्टॉल नहीं है, इसलिए जवाब सिर्फ़ लिखा हुआ है।',
     micDenied: 'माइक की अनुमति नहीं मिली। नीचे लिखकर पूछिए।',
@@ -75,6 +76,7 @@ export const STRINGS = {
     changeAt: (x, w) => `${x} પર બસ બદલો · ${w} મિનિટ રાહ`,
     otherWays: 'બીજા વિકલ્પ',
     voiceEngine: 'અવાજ ઓળખ',
+    understanding: 'સમજ',
     keyNotSet: 'key not set',
     noTtsVoice: 'આ ડિવાઇસ પર ગુજરાતી અવાજ ઇન્સ્ટોલ નથી, એટલે જવાબ ફક્ત લખેલો છે.',
     micDenied: 'માઇકની પરવાનગી ન મળી. નીચે લખીને પૂછો.',
@@ -114,6 +116,7 @@ export const STRINGS = {
     changeAt: (x, w) => `Change at ${x} · ${w} min wait`,
     otherWays: 'Other ways',
     voiceEngine: 'Speech recognition',
+    understanding: 'Understanding',
     keyNotSet: 'key not set',
     noTtsVoice: 'No English (India) voice is installed on this device, so the answer is shown as text.',
     micDenied: 'Microphone permission was denied. Type your question below.',
@@ -145,6 +148,14 @@ export const EXAMPLES = {
     { text: 'Ahmedabad to Rajkot bus in the evening', tag: 'GSRTC' },
   ],
 }
+
+// How the question is understood. Offline rules need no key; the LLMs fall back to
+// the rules when their key is not set or the call fails.
+export const NLU_OPTIONS = [
+  { id: 'deterministic', label: 'Offline rules', keyFlag: null },
+  { id: 'ollama', label: 'Ollama (LLM)', keyFlag: 'ollama_key_set' },
+  { id: 'groq', label: 'Groq (LLM)', keyFlag: 'groq_key_set' },
+]
 
 export const ASR_OPTIONS = [
   { id: 'browser', label: 'Browser (Chrome / Edge)', needsKey: false },

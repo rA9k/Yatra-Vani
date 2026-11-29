@@ -96,7 +96,9 @@ PLACE_ALIASES: Dict[str, str] = {
     "लाल दरवाजा": "Lal Darwaja",
     "maninagar": "Maninagar",
     "મણિનગર": "Maninagar",
+    "મણીનગર": "Maninagar",
     "मणिनगर": "Maninagar",
+    "मनीनगर": "Maninagar",
     "geeta mandir": "Geeta Mandir",
     "gita mandir": "Geeta Mandir",
     "ગીતા મંદિર": "Geeta Mandir",
@@ -183,8 +185,32 @@ def _alias_pattern(key: str) -> str:
     return rf"(?<![a-z]){re.escape(key)}(?![a-z])"
 
 
+# Short vs long i/u vowel signs are often mixed up in typed or recognised Gujarati and
+# Hindi (મણીનગર / મણિનગર). Match every spelling variant of each place name, without
+# rewriting the rest of the sentence (particles like "की" must stay intact).
+_VOWEL_PAIRS = {"િ": "ી", "ી": "િ", "ુ": "ૂ", "ૂ": "ુ", "ि": "ी", "ी": "ि", "ु": "ू", "ू": "ु"}
+
+
+def _vowel_variants(key: str) -> set:
+    spots = [i for i, ch in enumerate(key) if ch in _VOWEL_PAIRS]
+    if not spots or len(spots) > 4:
+        return {key}
+    out = set()
+    for mask in range(1 << len(spots)):
+        chars = list(key)
+        for bit, i in enumerate(spots):
+            if mask >> bit & 1:
+                chars[i] = _VOWEL_PAIRS[chars[i]]
+        out.add("".join(chars))
+    return out
+
+
+_ALIAS_KEYS = {}
+for _k, _v in PLACE_ALIASES.items():
+    for _variant in _vowel_variants(_k):
+        _ALIAS_KEYS.setdefault(_variant, _v)
 _ALIAS_RES = [
-    (re.compile(_alias_pattern(k)), v) for k, v in sorted(PLACE_ALIASES.items(), key=lambda kv: -len(kv[0]))
+    (re.compile(_alias_pattern(k)), v) for k, v in sorted(_ALIAS_KEYS.items(), key=lambda kv: -len(kv[0]))
 ]
 
 

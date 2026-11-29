@@ -30,6 +30,10 @@ PARSE_CASES = [
     ("How do I get to Maninagar from Kalupur", "Kalupur", "Maninagar"),
     # Landmarks without a stop of that name map to the nearest real stop
     ("Kalupur to airport", "Kalupur", "Hansol"),
+    # Long vs short vowel spellings of the same place (from rA9k's change)
+    ("લાલ દરવાજા થી મણીનગર ની બસ", "Lal Darwaja", "Maninagar"),
+    ("कालूपुर से मनीनगर की बस", "Kalupur", "Maninagar"),
+    ("કાલૂપુર થી પાલડી", "Kalupur", "Paldi"),
     ("એરપોર્ટ થી પાલડી", "Hansol", "Paldi"),
     ("मुझे एयरपोर्ट से मणिनगर जाना है", "Hansol", "Maninagar"),
     ("when is the next bus to Rajkot from Ahmedabad", "Ahmedabad", "Rajkot"),

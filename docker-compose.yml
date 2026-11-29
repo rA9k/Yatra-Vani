@@ -11,6 +11,10 @@ services:
       - GTFS_DATA_DIR=/data/gtfs
       - WHISPER_MODEL_SIZE=${WHISPER_MODEL_SIZE:-base}
       - GROQ_API_KEY=${GROQ_API_KEY:-}   # optional; app runs fully without it
+      - GROQ_NLU_MODEL=${GROQ_NLU_MODEL:-openai/gpt-oss-20b}
+      - OLLAMA_API_KEY=${OLLAMA_API_KEY:-}   # optional
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-https://ollama.com/v1}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-glm-5.3-flash}
       - TZ=Asia/Kolkata
     restart: unless-stopped
 
