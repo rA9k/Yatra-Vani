@@ -6,6 +6,7 @@ import io
 import logging
 import bisect
 import os
+import threading
 import sqlite3
 import zipfile
 from dataclasses import dataclass
@@ -65,12 +66,32 @@ class GTFSStore:
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self.db_path = self.data_dir / "yatra_gtfs.db"
-        self.conn: Optional[sqlite3.Connection] = None
+        # One connection per thread: FastAPI runs requests on a thread pool, and a
+        # single shared sqlite3 connection fails under concurrent use. The build runs
+        # on one connection; after that each thread opens its own (read-only use).
+        self._build_conn: Optional[sqlite3.Connection] = None
+        self._local = threading.local()
+        self._db_ready = False
         self.stops_by_feed: Dict[str, List[StopInfo]] = {"ahmedabad": [], "gsrtc": []}
         self.stop_names_by_feed: Dict[str, List[str]] = {"ahmedabad": [], "gsrtc": []}
         self.stop_keys_by_feed: Dict[str, list] = {"ahmedabad": [], "gsrtc": []}
         self._trip_stop_cache: Dict[Tuple[str, str], List[dict]] = {}
         self.ready = False
+
+    @property
+    def conn(self) -> Optional[sqlite3.Connection]:
+        if not self._db_ready:
+            return self._build_conn
+        c = getattr(self._local, "conn", None)
+        if c is None:
+            c = sqlite3.connect(str(self.db_path), check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            self._local.conn = c
+        return c
+
+    @conn.setter
+    def conn(self, value: Optional[sqlite3.Connection]) -> None:
+        self._build_conn = value
 
     def ensure_initialized(self) -> None:
         """Download feeds if missing, build SQLite index if needed, and load stop caches."""
@@ -105,6 +126,7 @@ class GTFSStore:
                 self._build_database()
 
         self._load_stop_cache()
+        self._db_ready = True  # from here on every thread uses its own connection
         self.ready = True
         logger.info(
             "GTFSStore ready: ahmedabad=%d stops, gsrtc=%d stops",
