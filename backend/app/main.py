@@ -77,7 +77,7 @@ class QueryRequest(BaseModel):
     prev_destination: Optional[str] = None
     carry_over: bool = False
     feed_override: Optional[str] = None  # "ahmedabad" or "gsrtc"
-    nlu_provider: str = "deterministic"  # "deterministic", "ollama", "groq" (LLMs need a key)
+    nlu_provider: str = "deterministic"  # "deterministic" or "groq" (needs GROQ_API_KEY)
 
 
 def _require_data() -> None:

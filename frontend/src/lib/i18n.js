@@ -153,7 +153,6 @@ export const EXAMPLES = {
 // the rules when their key is not set or the call fails.
 export const NLU_OPTIONS = [
   { id: 'deterministic', label: 'Offline rules', keyFlag: null },
-  { id: 'ollama', label: 'Ollama (LLM)', keyFlag: 'ollama_key_set' },
   { id: 'groq', label: 'Groq (LLM)', keyFlag: 'groq_key_set' },
 ]
 

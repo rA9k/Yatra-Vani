@@ -1,4 +1,4 @@
-"""Optional LLM-backed NLU (Ollama Cloud / Groq) with deterministic fallback."""
+"""Optional LLM-backed NLU (Groq) with deterministic fallback."""
 from __future__ import annotations
 
 import json
@@ -29,11 +29,6 @@ Rules:
 Output ONLY valid JSON, no markdown."""
 
 PROVIDERS = {
-    "ollama": {
-        "url": os.getenv("OLLAMA_BASE_URL", "https://ollama.com/v1") + "/chat/completions",
-        "env_key": "OLLAMA_API_KEY",
-        "model": os.getenv("OLLAMA_MODEL", "glm-5.3-flash"),
-    },
     "groq": {
         "url": "https://api.groq.com/openai/v1/chat/completions",
         "env_key": "GROQ_API_KEY",
@@ -45,8 +40,6 @@ PROVIDERS = {
 def nlu_status() -> dict:
     return {
         "deterministic": True,
-        "ollama_key_set": bool(os.getenv("OLLAMA_API_KEY", "").strip()),
-        "ollama_model": PROVIDERS["ollama"]["model"],
         "groq_key_set": bool(os.getenv("GROQ_API_KEY", "").strip()),
         "groq_model": PROVIDERS["groq"]["model"],
     }
