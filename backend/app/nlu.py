@@ -80,7 +80,9 @@ PLACE_ALIASES: Dict[str, str] = {
     "लाल दरवाजा": "Lal Darwaja",
     "maninagar": "Maninagar",
     "મણિનગર": "Maninagar",
+    "મણીનગર": "Maninagar",
     "मणिनगर": "Maninagar",
+    "मनीनगर": "Maninagar",
     "geeta mandir": "Geeta Mandir",
     "gita mandir": "Geeta Mandir",
     "ગીતા મંદિર": "Geeta Mandir",
@@ -149,12 +151,29 @@ class ParsedQuery:
     missing_slots: List[str] = field(default_factory=list)
 
 
+def _normalize_indic_vowels(text: str) -> str:
+    """Collapse common Gujarati/Hindi short-vs-long vowel variations for robust matching."""
+    return (
+        text.replace("ી", "િ")
+        .replace("ૂ", "ુ")
+        .replace("ई", "इ")
+        .replace("ई".replace("ई", "ी"), "ि")
+        .replace("ू", "ु")
+    )
+
+
 def _normalize_aliases(text: str) -> str:
     low = text.lower().strip()
+    low_norm = _normalize_indic_vowels(low)
     # Sort longer keys first so multi-word names match before single words
     for k in sorted(PLACE_ALIASES.keys(), key=len, reverse=True):
+        k_norm = _normalize_indic_vowels(k)
         if k in low:
             low = low.replace(k, f" {PLACE_ALIASES[k]} ")
+            low_norm = _normalize_indic_vowels(low)
+        elif k_norm in low_norm:
+            low = low_norm.replace(k_norm, f" {PLACE_ALIASES[k]} ")
+            low_norm = _normalize_indic_vowels(low)
     return re.sub(r"\s+", " ", low).strip()
 
 

@@ -34,6 +34,12 @@ const ASR_OPTIONS = [
   { id: 'whisper-large-v3-turbo', label: 'Groq Whisper v3 Turbo' },
 ]
 
+const NLU_OPTIONS = [
+  { id: 'deterministic', label: 'NLU: Offline Rules (Zero Key)' },
+  { id: 'ollama', label: 'NLU: Ollama glm-5.3-flash' },
+  { id: 'groq', label: 'NLU: Groq GPT-OSS-20B' },
+]
+
 export default function App() {
   const [lang, setLang] = useState('hi')
   const [asrMode, setAsrMode] = useState(() =>
@@ -41,6 +47,7 @@ export default function App() {
       ? 'browser'
       : 'local-base'
   )
+  const [nluProvider, setNluProvider] = useState('deterministic')
   const [muted, setMuted] = useState(false)
   const [recording, setRecording] = useState(false)
   const [processing, setProcessing] = useState(false)
@@ -97,6 +104,7 @@ export default function App() {
           prev_origin: slots.origin,
           prev_destination: slots.destination,
           carry_over: result?.status === 'needs_info',
+          nlu_provider: nluProvider,
         }),
       })
       if (!res.ok) throw new Error(`Server returned ${res.status}`)
@@ -292,6 +300,26 @@ export default function App() {
                       : ''}
                   </option>
                 ))}
+              </select>
+            </div>
+            <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-medium border border-slate-200">
+              <select
+                value={nluProvider}
+                onChange={(e) => setNluProvider(e.target.value)}
+                className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                aria-label="Select NLU model"
+              >
+                {NLU_OPTIONS.map((opt) => {
+                  const keyMissing =
+                    (opt.id === 'ollama' && health?.nlu?.ollama_key_set === false) ||
+                    (opt.id === 'groq' && health?.nlu?.groq_key_set === false)
+                  return (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                      {keyMissing ? ' (key not set)' : ''}
+                    </option>
+                  )
+                })}
               </select>
             </div>
           </div>
