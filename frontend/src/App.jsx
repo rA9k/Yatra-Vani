@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowUpIcon, ArrowUpRightIcon, MicIcon, SquareIcon, Volume2Icon, VolumeXIcon } from 'lucide-react'
 
 import LiveMap from '@/components/LiveMap'
-import { Departures, LiveBuses, ReplyCard, ResultsSkeleton, SectionLabel, Utterance } from '@/components/Results'
+import { Departures, LiveBuses, ReplyCard, ResultsSkeleton, SectionLabel, Transfer, Utterance } from '@/components/Results'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
@@ -245,6 +245,7 @@ export default function App() {
                 <>
                   <ReplyCard key={result.reply_text} result={result} t={t} onReplay={() => speak(result.reply_text)} />
                   {!hasVoice && !muted && <p className="-mt-4 text-xs text-muted-foreground">{t.noTtsVoice}</p>}
+                  <Transfer key={'tr' + result.reply_text} result={result} t={t} />
                   <LiveBuses key={'lb' + result.reply_text} vehicles={result.live_vehicles} t={t} />
                   {showMap && (
                     <section className="rise rise-2 flex flex-col gap-3">
@@ -252,6 +253,7 @@ export default function App() {
                       <LiveMap
                         originStop={result.origin_stop}
                         destStop={result.dest_stop}
+                        viaStop={result.transfer_stop}
                         liveVehicles={result.live_vehicles}
                       />
                     </section>

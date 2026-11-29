@@ -69,7 +69,8 @@ python scripts/eval_queries.py        # end-to-end report against a running serv
 
 ## Known limitations
 
-- **Direct buses only**: journeys that need a change (e.g. Bopal → Kalupur) are not planned yet.
-- Coverage is what the open GTFS has: Ahmedabad AMTS/BRTS (~6,600 stops) and GSRTC (218 city/town stops). Some stops (e.g. Ghatlodia) are missing from the source data.
+- **At most one change of bus.** With no direct bus, the app plans a journey with one change (e.g. Bopal → Sarangpur → Kalupur), only at stops within walking distance (400 m). Two or more changes are not planned.
+- Coverage is what the open GTFS has: Ahmedabad AMTS/BRTS (~6,600 stops) and GSRTC (218 city/town stops). Places without a stop of that name map to the nearest real stop (Airport → Hansol, Ghatlodia → Prabhat Chowk).
+- Stop names come from the data in English letters, so Gujarati and Hindi replies say them that way.
 - Live positions exist only for Ahmedabad AMTS; GSRTC answers are timetable-only.
-- The Browser voice option needs Chrome or Edge. On-server Whisper `base` is weak for Gujarati; set `WHISPER_MODEL_SIZE=small` for better accuracy.
+- Spoken Gujarati replies: if the device has no Gujarati voice (desktop Chrome usually doesn't), the reply is read by the Hindi voice after converting Gujarati script to Devanagari letter by letter. The Browser voice option needs Chrome or Edge. On-server Whisper `base` is weak for Gujarati; set `WHISPER_MODEL_SIZE=small` for better accuracy.

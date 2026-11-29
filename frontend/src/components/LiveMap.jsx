@@ -8,7 +8,7 @@ const esc = (s) =>
 const stopIcon = (kind) =>
   L.divIcon({
     className: 'stop-pin',
-    html: `<span style="display:block;width:14px;height:14px;border-radius:999px;border:2px solid var(--foreground);background:${
+    html: `<span style="display:block;width:14px;height:14px;border-radius:${kind === 'via' ? '3px' : '999px'};border:2px solid var(--foreground);background:${
       kind === 'origin' ? 'var(--foreground)' : 'var(--background)'
     };box-shadow:0 0 0 3px var(--background)"></span>`,
     iconSize: [14, 14],
@@ -25,7 +25,7 @@ const busIcon = (label) =>
     iconAnchor: [30, 10],
   })
 
-export default function LiveMap({ originStop, destStop, liveVehicles }) {
+export default function LiveMap({ originStop, destStop, viaStop, liveVehicles }) {
   const el = useRef(null)
   const map = useRef(null)
   const layer = useRef(null)
@@ -65,15 +65,11 @@ export default function LiveMap({ originStop, destStop, liveVehicles }) {
       L.marker([s.lat, s.lon], { icon: stopIcon(kind) }).bindTooltip(esc(s.stop_name)).addTo(g)
     }
     addStop(originStop, 'origin')
+    addStop(viaStop, 'via')
     addStop(destStop, 'dest')
-    if (originStop?.lat && destStop?.lat) {
-      L.polyline(
-        [
-          [originStop.lat, originStop.lon],
-          [destStop.lat, destStop.lon],
-        ],
-        { className: 'route-line', weight: 1.5, dashArray: '4 6' }
-      ).addTo(g)
+    const line = [originStop, viaStop, destStop].filter((s) => s?.lat && s?.lon).map((s) => [s.lat, s.lon])
+    if (line.length >= 2) {
+      L.polyline(line, { className: 'route-line', weight: 1.5, dashArray: '4 6' }).addTo(g)
     }
     ;(liveVehicles || []).forEach((v) => {
       if (!v.lat || !v.lon) return
@@ -84,7 +80,7 @@ export default function LiveMap({ originStop, destStop, liveVehicles }) {
     })
     if (pts.length >= 2) m.fitBounds(pts, { padding: [32, 32], maxZoom: 14 })
     else if (pts.length === 1) m.setView(pts[0], 13)
-  }, [originStop, destStop, liveVehicles])
+  }, [originStop, destStop, viaStop, liveVehicles])
 
   return <div ref={el} className="map-mono isolate h-64 w-full overflow-hidden rounded-xl border sm:h-72" />
 }

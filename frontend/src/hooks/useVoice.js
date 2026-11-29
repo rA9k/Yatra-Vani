@@ -111,6 +111,22 @@ export function useVoiceInput({ speechLang, lang, engine, onFinal, onError }) {
   return { status, interim, toggle, stop }
 }
 
+const gujaratiToDevanagari = (text) =>
+  text.replace(/[\u0A80-\u0AFF]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x180))
+
+function pickVoice(speechLang) {
+  const voices = window.speechSynthesis.getVoices()
+  const prefix = speechLang.split('-')[0]
+  const own =
+    voices.find((v) => v.lang === speechLang) || voices.find((v) => v.lang?.toLowerCase().startsWith(prefix))
+  if (own) return { voice: own, lang: speechLang, convert: (s) => s }
+  if (prefix === 'gu') {
+    const hindi = voices.find((v) => v.lang === 'hi-IN') || voices.find((v) => v.lang?.toLowerCase().startsWith('hi'))
+    if (hindi) return { voice: hindi, lang: 'hi-IN', convert: gujaratiToDevanagari }
+  }
+  return null
+}
+
 /** Text-to-speech in the selected language, with a check that a matching voice exists. */
 export function useSpeech(speechLang, muted) {
   const [hasVoice, setHasVoice] = useState(true)
@@ -123,8 +139,7 @@ export function useSpeech(speechLang, muted) {
     const check = () => {
       const voices = window.speechSynthesis.getVoices()
       if (!voices.length) return // list loads async; keep optimistic until it arrives
-      const prefix = speechLang.split('-')[0]
-      setHasVoice(voices.some((v) => v.lang?.toLowerCase().startsWith(prefix)))
+      setHasVoice(Boolean(pickVoice(speechLang)))
     }
     check()
     window.speechSynthesis.addEventListener('voiceschanged', check)
@@ -135,13 +150,10 @@ export function useSpeech(speechLang, muted) {
     (text) => {
       if (muted || !text || !('speechSynthesis' in window)) return
       window.speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(text)
-      u.lang = speechLang
-      const prefix = speechLang.split('-')[0]
-      const voice =
-        window.speechSynthesis.getVoices().find((v) => v.lang === speechLang) ||
-        window.speechSynthesis.getVoices().find((v) => v.lang?.startsWith(prefix))
-      if (voice) u.voice = voice
+      const pick = pickVoice(speechLang)
+      const u = new SpeechSynthesisUtterance(pick ? pick.convert(text) : text)
+      u.lang = pick ? pick.lang : speechLang
+      if (pick) u.voice = pick.voice
       window.speechSynthesis.speak(u)
     },
     [speechLang, muted]

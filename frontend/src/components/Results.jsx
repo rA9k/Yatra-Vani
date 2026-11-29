@@ -1,4 +1,4 @@
-import { ArrowRightIcon, RotateCcwIcon, Volume2Icon } from 'lucide-react'
+import { ArrowRightIcon, RepeatIcon, RotateCcwIcon, Volume2Icon } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -138,17 +138,98 @@ export function Departures({ result, t }) {
       <ul className="flex flex-col divide-y">
         {result.trips.slice(0, 8).map((trip) => (
           <li key={trip.trip_id} className="grid grid-cols-[4rem_1fr_auto] items-center gap-3 py-3">
-            <span className="font-mono text-base font-medium tabular-nums">{trip.departure_time.slice(0, 5)}</span>
+            <span className="font-mono text-base font-medium tabular-nums">{clock(trip.departure_time)}</span>
             <div className="flex min-w-0 items-center gap-2.5">
               <RouteChip>{trip.route_short_name || trip.agency_id}</RouteChip>
               <span className="truncate text-sm">{trip.route_long_name || trip.trip_headsign}</span>
             </div>
             <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {t.arrives} {trip.arrival_time.slice(0, 5)}
+              {t.arrives} {clock(trip.arrival_time)}
             </span>
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+const clock = (t) => (t ? `${String(Number(t.slice(0, 2)) % 24).padStart(2, '0')}:${t.slice(3, 5)}` : '')
+
+function Leg({ dep, arr, route, from, to }) {
+  return (
+    <li className="grid grid-cols-[4rem_1fr_auto] items-center gap-3 py-3">
+      <span className="font-mono text-base font-medium tabular-nums">{clock(dep)}</span>
+      <div className="flex min-w-0 items-center gap-2.5">
+        <RouteChip>{route}</RouteChip>
+        <span className="flex min-w-0 items-center gap-1.5 text-sm">
+          <span className="truncate">{from}</span>
+          <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{to}</span>
+        </span>
+      </div>
+      <span className="font-mono text-xs text-muted-foreground tabular-nums">{clock(arr)}</span>
+    </li>
+  )
+}
+
+export function Transfer({ result, t }) {
+  const options = result?.transfers
+  if (!options?.length) return null
+  const [best, ...rest] = options
+  return (
+    <section className="rise rise-2 flex flex-col gap-1">
+      <SectionLabel
+        aside={
+          result.showing_next_day ? (
+            <Badge variant="secondary" className="font-mono">
+              {t.tomorrow}
+            </Badge>
+          ) : null
+        }
+      >
+        {t.oneChange}
+      </SectionLabel>
+      <ul className="flex flex-col">
+        <Leg
+          dep={best.departure_time}
+          arr={best.transfer_arrival}
+          route={best.leg1_route}
+          from={result.origin_stop?.stop_name}
+          to={best.transfer_name}
+        />
+        <li className="flex items-center gap-2 border-y border-dashed py-2 pl-[4.75rem] text-xs text-muted-foreground">
+          <RepeatIcon className="size-3.5 shrink-0" />
+          {t.changeAt(best.transfer_name, best.wait_min)}
+        </li>
+        <Leg
+          dep={best.transfer_departure}
+          arr={best.arrival_time}
+          route={best.leg2_route}
+          from={best.transfer_name}
+          to={result.dest_stop?.stop_name}
+        />
+      </ul>
+      {rest.length > 0 && (
+        <div className="mt-3 flex flex-col gap-1">
+          <span className="font-mono text-[11px] tracking-[0.14em] text-muted-foreground uppercase">{t.otherWays}</span>
+          <ul className="flex flex-col divide-y">
+            {rest.map((o) => (
+              <li
+                key={o.leg1_trip_id + o.leg2_trip_id}
+                className="grid grid-cols-[4rem_1fr_auto] items-center gap-3 py-2.5 text-sm"
+              >
+                <span className="font-mono tabular-nums">{clock(o.departure_time)}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <RouteChip>{o.leg1_route}</RouteChip>
+                  <span className="truncate text-muted-foreground">{o.transfer_name}</span>
+                  <RouteChip>{o.leg2_route}</RouteChip>
+                </span>
+                <span className="font-mono text-xs text-muted-foreground tabular-nums">{clock(o.arrival_time)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   )
 }
