@@ -1,4 +1,4 @@
-"""Zero-key on-server Speech-to-Text (faster-whisper) + optional Groq Whisper models."""
+"""Zero-key on-server speech-to-text (faster-whisper), the fallback when the browser has no speech recognition."""
 from __future__ import annotations
 
 import logging
@@ -7,17 +7,25 @@ import tempfile
 from pathlib import Path
 from typing import Optional, Tuple
 
-import httpx
-
 logger = logging.getLogger("yatra_vani.asr")
 
 WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base")
-GROQ_TRANSCRIBE_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 INITIAL_PROMPT = (
     "Ahmedabad, Amdavad, Kalupur, Paldi, Maninagar, Lal Darwaja, Geeta Mandir, "
     "Iskcon, Vastrapur, Bopal, Ranip, Sabarmati, GSRTC, AMTS, BRTS, Janmarg, "
     "Rajkot, Surat, Vadodara, Bhuj, Jamnagar, Bhavnagar, Gandhinagar, Mehsana."
 )
+# Whisper copies the prompt's script and vocabulary, so prime each language with a
+# natural question in its own script that contains common stop names.
+INITIAL_PROMPTS = {
+    "gu": "લાલ દરવાજા થી મણિનગર ની બસ ક્યારે છે? કાલુપુર, પાલડી, ગીતા મંદિર, ઇસ્કોન, વસ્ત્રાપુર, બોપલ, રાણીપ, સાબરમતી, અમદાવાદ થી રાજકોટ, સુરત, વડોદરા.",
+    "hi": "लाल दरवाजा से मणिनगर की बस कब है? कालूपुर, पालडी, गीता मंदिर, इस्कॉन, वस्त्रापुर, बोपल, राणिप, साबरमती, अहमदाबाद से राजकोट, सूरत, वडोदरा।",
+    "en": INITIAL_PROMPT,
+}
+
+
+def prompt_for(lang: Optional[str]) -> str:
+    return INITIAL_PROMPTS.get(lang or "", INITIAL_PROMPT)
 
 
 class LocalWhisperASR:
@@ -51,7 +59,6 @@ class LocalWhisperASR:
             "loaded": self._model is not None,
             "error": self._load_error,
             "requires_api_key": False,
-            "groq_key_set": bool(os.getenv("GROQ_API_KEY", "").strip()),
         }
 
     def transcribe_bytes(self, audio_bytes: bytes, suffix: str = ".webm", lang: Optional[str] = None) -> Tuple[str, str]:
@@ -65,7 +72,7 @@ class LocalWhisperASR:
             segments, info = model.transcribe(
                 str(tmp_path),
                 language=wh_lang,
-                initial_prompt=INITIAL_PROMPT,
+                initial_prompt=prompt_for(wh_lang),
                 vad_filter=True,
                 beam_size=3,
             )
@@ -77,41 +84,3 @@ class LocalWhisperASR:
                 tmp_path.unlink(missing_ok=True)
             except Exception:
                 pass
-
-
-def transcribe_with_groq(
-    audio_bytes: bytes,
-    filename: str = "audio.webm",
-    model: str = "whisper-large-v3",
-    lang: Optional[str] = None,
-) -> Tuple[str, str]:
-    """Optional Groq Whisper API transcription when GROQ_API_KEY is set."""
-    api_key = os.getenv("GROQ_API_KEY", "").strip()
-    if not api_key:
-        raise PermissionError("GROQ_API_KEY not set — switch to Local Whisper or Browser Voice.")
-
-    allowed_models = {"whisper-large-v3", "whisper-large-v3-turbo"}
-    chosen_model = model if model in allowed_models else "whisper-large-v3"
-
-    data = {
-        "model": chosen_model,
-        "temperature": "0",
-        "response_format": "verbose_json",
-        "prompt": INITIAL_PROMPT,
-    }
-    if lang in ("hi", "gu", "en"):
-        data["language"] = lang
-
-    with httpx.Client(timeout=30.0) as client:
-        resp = client.post(
-            GROQ_TRANSCRIBE_URL,
-            headers={"Authorization": f"Bearer {api_key}"},
-            data=data,
-            files={"file": (filename, audio_bytes, "audio/webm")},
-        )
-        if resp.status_code == 401:
-            raise PermissionError("Invalid GROQ_API_KEY.")
-        resp.raise_for_status()
-        payload = resp.json()
-
-    return (payload.get("text") or "").strip(), payload.get("language") or (lang or "hi")

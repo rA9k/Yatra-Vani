@@ -9,7 +9,8 @@ services:
       - whisper_cache:/root/.cache/huggingface
     environment:
       - GTFS_DATA_DIR=/data/gtfs
-      - WHISPER_MODEL_SIZE=base
+      - WHISPER_MODEL_SIZE=${WHISPER_MODEL_SIZE:-base}
+      - TZ=Asia/Kolkata
     restart: unless-stopped
 
 volumes:

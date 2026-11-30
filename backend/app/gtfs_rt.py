@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
 import time
 from dataclasses import dataclass
 from typing import Dict, List, Optional
@@ -51,7 +52,20 @@ class LiveTransitPoller:
         self._status: dict = {}
         self._trip_delays: Dict[str, int] = {}
 
+    def start_background(self) -> None:
+        """Refresh the feed on a daemon thread so user requests never wait on the network."""
+        self._background = True
+
+        def loop() -> None:
+            while True:
+                time.sleep(self.ttl_seconds)
+                self.refresh_if_needed(force=True)
+
+        threading.Thread(target=loop, name="gtfs-rt-poller", daemon=True).start()
+
     def refresh_if_needed(self, force: bool = False) -> None:
+        if not force and getattr(self, "_background", False):
+            return  # the background thread keeps the cache fresh
         now = time.time()
         if not force and self._vehicles and (now - self._last_fetch) < self.ttl_seconds:
             return
@@ -126,6 +140,13 @@ class LiveTransitPoller:
             "feed_time": self._status.get("feed_time", int(self._last_fetch)),
             "cached_vehicles": len(self._vehicles),
         }
+
+    def get_all_vehicles(self) -> List[LiveVehicle]:
+        self.refresh_if_needed()
+        return list(self._vehicles)
+
+    def trip_delay(self, trip_id: str) -> int:
+        return self._trip_delays.get(trip_id, 0)
 
     def get_vehicles_for_routes(
         self,

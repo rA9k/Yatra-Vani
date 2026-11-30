@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Yatra-Vani: pitch deck</title>
+<style>
+  @page { size: 1280px 720px; margin: 0; }
+  :root {
+    --bg: #faf8f4; --ink: #1b1815; --muted: #6b645c; --line: #ddd6cc; --accent: #b4532a; --soft: #f1ece4;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Segoe UI", "Nirmala UI", Arial, sans-serif;
+    --mono: Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .slide { width: 1280px; height: 720px; padding: 64px 80px 56px; position: relative; overflow: hidden; page-break-after: always; break-after: page; display: flex; flex-direction: column; background: var(--bg); }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .kicker { font-family: var(--mono); font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); margin-bottom: 14px; }
+  h1 { font-family: var(--serif); font-weight: 400; font-size: 76px; line-height: 1.02; letter-spacing: -.01em; }
+  h2 { font-family: var(--serif); font-weight: 400; font-size: 46px; line-height: 1.08; margin-bottom: 26px; }
+  h3 { font-size: 19px; font-weight: 600; margin-bottom: 6px; }
+  p, li { font-size: 21px; line-height: 1.45; }
+  .muted { color: var(--muted); }
+  .small { font-size: 16px; line-height: 1.45; }
+  .tiny { font-size: 13px; line-height: 1.4; color: var(--muted); }
+  ul { list-style: none; }
+  ul.dots li { padding-left: 24px; position: relative; margin-bottom: 10px; }
+  ul.dots li::before { content: ""; position: absolute; left: 2px; top: 13px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; flex: 1; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+  .card { border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; background: #fff; }
+  .num { font-family: var(--serif); font-size: 58px; line-height: 1; margin-bottom: 8px; }
+  .foot { position: absolute; left: 80px; right: 80px; bottom: 26px; display: flex; justify-content: space-between; font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: .08em; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  th { text-align: left; font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 400; padding: 0 12px 10px 0; border-bottom: 1px solid var(--ink); }
+  td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.35; }
+  .quote { font-family: var(--serif); font-size: 30px; line-height: 1.3; }
+  .indic { font-family: "Nirmala UI", "Segoe UI", sans-serif; }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 8px; }
+  .step { border-top: 3px solid var(--ink); padding: 16px 20px 0 0; }
+  .step .n { font-family: var(--mono); font-size: 13px; color: var(--accent); letter-spacing: .1em; }
+  .reply { background: var(--soft); border-radius: 14px; padding: 18px 22px; font-size: 19px; line-height: 1.45; margin-bottom: 12px; }
+  .reply b { font-family: var(--mono); font-size: 12px; letter-spacing: .1em; color: var(--muted); font-weight: 400; display: block; margin-bottom: 4px; }
+  .tag { display: inline-block; font-family: var(--mono); font-size: 12px; letter-spacing: .08em; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--ink); margin-right: 6px; }
+  .todo { background: #fff3c4; padding: 0 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- 1. Title -->
+<section class="slide" style="justify-content:center">
+  <div class="kicker">Build for Bharat · Round 2 · Public infrastructure and civic services</div>
+  <h1>Yatra-Vani</h1>
+  <p class="quote" style="margin-top:22px; max-width: 900px">Ask for your bus by voice, in Gujarati, Hindi or English, and hear the next live bus.</p>
+  <p class="indic muted" style="margin-top:28px; font-size:24px">"લાલ દરવાજા થી મણિનગર ની બસ" &nbsp;·&nbsp; "मुझे कालूपुर से पालडी जाना है"</p>
+  <p class="small muted" style="margin-top:48px">Team: Rohan Chauhan, Smit Anam, Akash Singh &nbsp;·&nbsp; Try it: yatra-vani.rohn.dev &nbsp;·&nbsp; Code: github.com/rA9k/Yatra-Vani &nbsp;·&nbsp; Demo: youtu.be/bXOfkRVOpw4</p>
+  <div class="foot"><span>YATRA-VANI</span><span>30 NOV 2026</span></div>
+</section>
+
+<!-- 2. Problem -->
+<section class="slide">
+  <div class="kicker">1 · The problem</div>
+  <h2>Bus information exists in Gujarat.<br>Most riders can't reach it in their own language.</h2>
+  <div class="grid2">
+    <ul class="dots">
+      <li>Bus timetables for Ahmedabad and GSRTC are available as open data, and live AMTS bus positions through a community feed.</li>
+      <li>But to use them, a rider must <b>type English stop names</b> into an app, read small text, and pick from lists.</li>
+      <li>That shuts out the riders who need help most: <b>Gujarati-first, older and low-literacy</b> passengers, and anyone with their hands full at a busy stop.</li>
+      <li>So people still ask the conductor, a stranger, or wait and hope.</li>
+    </ul>
+    <div class="card" style="align-self:start">
+      <h3>Who has this problem</h3>
+      <p class="small">Daily AMTS and BRTS (Janmarg) riders in Ahmedabad, and GSRTC intercity travellers across Gujarat.</p>
+      <h3 style="margin-top:18px">What they want to know</h3>
+      <p class="small">"Which bus goes from here to there, and when is the next one?" Asked the way they would ask a person.</p>
+      <h3 style="margin-top:18px">What we found</h3>
+      <p class="small">In our research we found no service that answers bus timings by voice in Gujarati.</p>
+    </div>
+  </div>
+  <div class="foot"><span>PROBLEM AND SOLUTION</span><span>2</span></div>
+</section>
+
+<!-- 3. Solution -->
+<section class="slide">
+  <div class="kicker">1 · The solution</div>
+  <h2>Just say where you are and where you're going.</h2>
+  <div class="flow">
+    <div class="step"><div class="n">01 · SPEAK</div><h3 style="margin-top:8px">Tap the mic and ask</h3><p class="small">In Gujarati, Hindi or English, in everyday words. Typing is only a fallback.</p></div>
+    <div class="step"><div class="n">02 · UNDERSTAND</div><h3 style="margin-top:8px">Find the two places</h3><p class="small">Our rules understand "from" and "to" in all three languages, local spellings and area names ("airport", "Ghatlodia").</p></div>
+    <div class="step"><div class="n">03 · FIND</div><h3 style="margin-top:8px">Search real buses</h3><p class="small">Open timetables for AMTS, BRTS and GSRTC, plus live AMTS bus positions, usually in under a second.</p></div>
+    <div class="step"><div class="n">04 · ANSWER</div><h3 style="margin-top:8px">Hear the answer</h3><p class="small">The reply is spoken in the rider's language, with the next buses and a map on screen.</p></div>
+  </div>
+  <div class="grid3" style="margin-top:40px">
+    <div class="card"><h3>Voice first</h3><p class="small">The main action on screen is one big mic button. No forms.</p></div>
+    <div class="card"><h3>No account, no keys</h3><p class="small">Open the page and ask. Nothing to install or sign up for.</p></div>
+    <div class="card"><h3>One change of bus</h3><p class="small">When there is no direct bus, it finds a journey with one change, within a short walk.</p></div>
+  </div>
+  <div class="foot"><span>PROBLEM AND SOLUTION</span><span>3</span></div>
+</section>
+
+<!-- 4. Working today -->
+<section class="slide">
+  <div class="kicker">1 · Working today</div>
+  <h2>Real answers from the prototype</h2>
+  <div class="grid2" style="gap:36px">
+    <div>
+      <div class="reply"><b>ASKED IN GUJARATI · "કાલુપુર થી પાલડી"</b><span class="indic">Kalupur Terminus થી Paldi માટે 121 બસ ટાઇમટેબલમાં છે. આગલી બસ 33-D, 06:24 વાગ્યે છે.</span></div>
+      <div class="reply"><b>ASKED IN HINDI · "कालूपुर से पालडी"</b><span class="indic">Kalupur Terminus से Paldi के लिए 121 बसें मिलीं। अगली बस रूट 33-D, 06:24 बजे है।</span></div>
+      <div class="reply"><b>NO DIRECT BUS · "Bopal to Kalupur"</b>No direct bus from Bopal Gam BRT to Kalupur Terminus, but you can get there with one change. Take route 49sh-D at 06:10 and get off at Sarangpur…</div>
+      <p class="tiny">Replies copied from a test run on 30 Nov 2026 (docker compose, no keys).</p>
+    </div>
+    <ul class="dots small">
+      <li><b>City + state:</b> Ahmedabad AMTS and BRTS (975 routes, 6,638 stops) and GSRTC intercity buses (2,258 routes).</li>
+      <li><b>Live buses:</b> live AMTS positions (114 buses during our test); the app names the nearest one heading to your stop.</li>
+      <li><b>Follow-ups:</b> if you only say where you're going, it asks where you are starting from.</li>
+      <li><b>Speaks back</b> in Gujarati, Hindi or English, using the phone's own voices.</li>
+      <li><b>Works on phones</b>, in light or dark mode.</li>
+      <li><b>Forgives spelling:</b> understands a stop name typed or heard with small differences, such as <span class="indic">મણિનગર</span> or <span class="indic">મણીનગર</span>.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>PROBLEM AND SOLUTION</span><span>4</span></div>
+</section>
+
+<!-- 5. Users and market -->
+<section class="slide">
+  <div class="kicker">2 · Who it's for, and how many</div>
+  <h2>About 30 lakh bus rides a day in Gujarat.</h2>
+  <div class="grid3">
+    <div class="card"><div class="num">6.3 lakh</div><h3>AMTS, Ahmedabad</h3><p class="small">Record of 6,31,761 passengers in one day (10 Aug 2026), with 970 buses running. About 4.2 lakh on a normal day (2023 analysis).</p></div>
+    <div class="card"><div class="num">1.65 lakh</div><h3>BRTS (Janmarg)</h3><p class="small">About 1,65,000 passengers per day (March 2025).</p></div>
+    <div class="card"><div class="num">27 lakh</div><h3>GSRTC, all Gujarat</h3><p class="small">Around 27 lakh passengers a day on about 8,703 buses.</p></div>
+  </div>
+  <div class="grid2" style="margin-top:22px; gap:36px; flex:none">
+    <ul class="dots small">
+      <li><b>First users:</b> Gujarati-first daily commuters, older riders, students, and visitors who don't know stop names.</li>
+      <li><b>Why voice:</b> 1 in 5 Indian internet users already use voice commands (IAMAI-Kantar).</li>
+    </ul>
+    <ul class="dots small">
+      <li><b>Covered today:</b> every Ahmedabad city bus route (AMTS + BRTS) and GSRTC routes between 218 major stops.</li>
+      <li><b>Room to grow:</b> more GSRTC stops, then any Indian city with an open bus timetable (GTFS).</li>
+    </ul>
+  </div>
+  <p class="tiny" style="margin-top:auto; margin-bottom:22px">Sources: DeshGujarat, 12 Aug 2026 (AMTS record) · Business Standard, Nov 2025, citing a 2023 transport analysis (AMTS normal day) · Wikipedia, Ahmedabad BRTS (March 2025) · Elets eGov interview with GSRTC, Nov 2025 (passengers and fleet).</p>
+  <div class="foot"><span>USERS AND MARKET</span><span>5</span></div>
+</section>
+
+<!-- 6. Alternatives -->
+<section class="slide">
+  <div class="kicker">2 · What riders use today</div>
+  <h2>Other apps are built for typing in English.</h2>
+  <table>
+    <tr><th style="width:22%">Option</th><th style="width:39%">What it does well</th><th>Where it falls short for our riders</th></tr>
+    <tr><td><b>Google Maps</b></td><td>Wide coverage, directions</td><td>Built around typing and reading; we found no Gujarati voice questions for bus timings</td></tr>
+    <tr><td><b>Moovit, Chalo</b></td><td>Transit timetables and live tracking</td><td>Typed search and lists; no Gujarati voice questions</td></tr>
+    <tr><td><b>Official AMTS / GSRTC apps</b></td><td>Official data, ticket booking</td><td>Built around forms, lists and typed search</td></tr>
+    <tr><td><b>Asking a person</b></td><td>Natural, any language</td><td>Not always someone nearby; answers can be wrong</td></tr>
+    <tr><td><b>Yatra-Vani</b></td><td colspan="2">Ask like you would ask a person, in Gujarati, Hindi or English, and hear the answer. Built on open data, so it is cheap to run.</td></tr>
+  </table>
+  <p class="tiny" style="margin-top:16px">Based on our own review of these products in Nov 2026; features can change.</p>
+  <div class="foot"><span>USERS AND MARKET</span><span>6</span></div>
+</section>
+
+<!-- 7. Dependencies -->
+<section class="slide">
+  <div class="kicker">3 · What it depends on</div>
+  <h2>Every part has a fallback.</h2>
+  <table class="small">
+    <tr><th style="width:24%">Dependency</th><th style="width:18%">Used for</th><th style="width:13%">Cost today</th><th>If it gets costly, changes or stops</th></tr>
+    <tr><td>Browser speech recognition (Chrome, Edge)</td><td>Speech to text</td><td>Free</td><td>Audio is processed by Google or Microsoft. If it stops or riders prefer privacy: automatic switch to our own server (faster-whisper), which is weaker on Gujarati.</td></tr>
+    <tr><td>faster-whisper (open source)</td><td>Backup speech to text</td><td>Free, uses our server's CPU</td><td>Runs on our own server; about 150 MB model downloaded once. More users means a bigger server.</td></tr>
+    <tr><td>Phone's built-in voices</td><td>Spoken replies</td><td>Free</td><td>If no Gujarati voice is installed, we read Gujarati with the Hindi voice; otherwise the answer is shown as text.</td></tr>
+    <tr><td>India_GTFS (open timetables, GitHub)</td><td>AMTS, BRTS, GSRTC timetables</td><td>Free, community</td><td>Files moved once already (28 Nov 2026); we pin a version and keep backup sources. Long term: get data from AMC and GSRTC directly.</td></tr>
+    <tr><td>reclaim.city live feed</td><td>Live AMTS bus positions</td><td>Free, community</td><td>No guarantee it stays up; the app falls back to timetables automatically.</td></tr>
+    <tr><td>OpenStreetMap map tiles</td><td>Map</td><td>Free, fair use</td><td>Heavy traffic needs a paid tile provider (small monthly cost) or self-hosted tiles.</td></tr>
+  </table>
+  <div class="foot"><span>DEPENDENCIES AND RISKS</span><span>7</span></div>
+</section>
+
+<!-- 8. Limitations -->
+<section class="slide">
+  <div class="kicker">3 · Honest limits of the prototype</div>
+  <h2>What it can't do yet</h2>
+  <div class="grid2">
+    <ul class="dots">
+      <li>At most <b>one change of bus</b> per journey.</li>
+      <li>Live positions only for <b>AMTS</b>; BRTS and GSRTC use timetables.</li>
+      <li>Stop names are shown in <b>English letters</b>, as in the official data.</li>
+    </ul>
+    <ul class="dots">
+      <li>Rare or very local place names may not be understood yet.</li>
+      <li>Needs a browser and internet; no phone-call or WhatsApp version yet.</li>
+      <li>Not yet tested with a large group of real riders.</li>
+    </ul>
+  </div>
+  <p class="small muted" style="margin-top:auto">Each of these is on the plan for the finale (next pages).</p>
+  <div class="foot"><span>DEPENDENCIES AND RISKS</span><span>8</span></div>
+</section>
+
+<!-- 9. Launch plan -->
+<section class="slide">
+  <div class="kicker">4 · Launch plan</div>
+  <h2>Start at the busiest stops, then go where riders already are.</h2>
+  <div class="grid3">
+    <div class="card"><div class="kicker" style="margin-bottom:8px">Step 1 · First 1,000 riders</div><p class="small">QR codes and posters at 5–10 busy stops: Lal Darwaja, Kalupur, Maninagar, Paldi. College groups and local WhatsApp groups. Watch real riders use it and fix what confuses them.</p></div>
+    <div class="card"><div class="kicker" style="margin-bottom:8px">Step 2 · Reach</div><p class="small">A WhatsApp voice-note version and a phone-call number on the same backend, so riders without data plans or smartphones can ask too.</p></div>
+    <div class="card"><div class="kicker" style="margin-bottom:8px">Step 3 · Partners and cities</div><p class="small">Offer it to AMC (AMTS, BRTS) and GSRTC for stops, buses and helplines. Add the next cities with open timetables.</p></div>
+  </div>
+  <div class="card" style="margin-top:26px">
+    <h3>How we measure success</h3>
+    <p class="small">Share of questions answered without typing · riders who come back each week · time from question to answer · questions we could not answer (to fix next).</p>
+  </div>
+  <div class="foot"><span>LAUNCH PLAN</span><span>9</span></div>
+</section>
+
+<!-- 10. Finale roadmap -->
+<section class="slide">
+  <div class="kicker">4 · What we will build at the finale</div>
+  <h2>From prototype to the full Yatra-Vani</h2>
+  <table>
+    <tr><th style="width:26%">Area</th><th style="width:30%">Today (prototype)</th><th>At the finale</th></tr>
+    <tr><td><b>Reach</b></td><td>Web page with a mic</td><td>Phone-call (IVR) and WhatsApp voice notes, for riders without smartphones or literacy</td></tr>
+    <tr><td><b>Understanding</b></td><td>Offline rules, common places</td><td>Smarter understanding of natural speech, local names and mixed languages</td></tr>
+    <tr><td><b>Coverage</b></td><td>Ahmedabad buses + GSRTC</td><td>Metro and more Gujarat cities (Surat, Vadodara), then other states</td></tr>
+    <tr><td><b>Journeys</b></td><td>Direct, or one change</td><td>Multi-change trips, walking directions, "when should I leave?"</td></tr>
+    <tr><td><b>Trust</b></td><td>Test version live at yatra-vani.rohn.dev</td><td>Production hosting, tested with real riders at real stops</td></tr>
+  </table>
+  <div class="foot"><span>LAUNCH PLAN</span><span>10</span></div>
+</section>
+
+<!-- 11. How we built it -->
+<section class="slide">
+  <div class="kicker">How we built it</div>
+  <h2>Built voice-first, and easy for anyone to run.</h2>
+  <div class="grid2">
+    <ul class="dots">
+      <li><b>Built with a coding tool and Wispr Flow:</b> we wrote the code with Claude Code. In the final stretch we gave it instructions by voice through Wispr Flow, for example adding the light and dark theme.</li>
+      <li><b>Public code:</b> the full code is on GitHub. It starts with one command, <span style="font-family:var(--mono); font-size:18px">docker compose up</span>, and needs no API keys.</li>
+      <li><b>Written during the hackathon:</b> about 3,400 lines added between 29 and 30 Nov 2026, visible in the commit history.</li>
+    </ul>
+    <div class="card" style="align-self:start">
+      <h3>Tech</h3>
+      <p class="small">Python (FastAPI) backend · React web app · open GTFS timetables in SQLite · live GTFS-RT feed · browser speech recognition with faster-whisper backup · browser voices for replies.</p>
+      <h3 style="margin-top:18px">Languages</h3>
+      <p class="small">Gujarati, Hindi and English, for both questions and answers.</p>
+    </div>
+  </div>
+  <div class="foot"><span>HOW WE BUILT IT</span><span>11</span></div>
+</section>
+
+<!-- 12. Close -->
+<section class="slide" style="justify-content:center">
+  <div class="kicker">Thank you</div>
+  <h1 style="font-size:64px">Every rider should be able to just ask.</h1>
+  <p class="indic" style="font-size:28px; margin-top:26px">યાત્રા વાણી · यात्रा वाणी</p>
+  <table style="margin-top:44px; max-width:820px">
+    <tr><td style="width:28%"><b>Code</b></td><td>github.com/rA9k/Yatra-Vani</td></tr>
+    <tr><td><b>Try it live</b></td><td>https://yatra-vani.rohn.dev</td></tr>
+    <tr><td><b>Demo video</b></td><td>youtu.be/bXOfkRVOpw4</td></tr>
+    <tr><td><b>Run it</b></td><td><span style="font-family:var(--mono)">docker compose up</span> → open http://localhost:8000</td></tr>
+    <tr><td><b>Team</b></td><td>Rohan Chauhan, Smit Anam, Akash Singh</td></tr>
+  </table>
+  <div class="foot"><span>YATRA-VANI</span><span>12</span></div>
+</section>
+
+</body>
+</html>

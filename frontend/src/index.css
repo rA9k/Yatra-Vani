@@ -1,1 +1,190 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+@import "@fontsource-variable/noto-sans-devanagari";
+@import "@fontsource-variable/noto-sans-gujarati";
+@import "leaflet/dist/leaflet.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-serif);
+    --font-sans: 'Geist Variable', 'Noto Sans Devanagari Variable', 'Noto Sans Gujarati Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-serif: 'Instrument Serif', 'Noto Sans Devanagari Variable', 'Noto Sans Gujarati Variable', ui-serif, Georgia, serif;
+    --font-mono: 'Geist Mono Variable', 'Noto Sans Devanagari Variable', 'Noto Sans Gujarati Variable', ui-monospace, monospace;
+    --color-live: var(--live);
+    --color-rec: var(--rec);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+    --background: oklch(0.985 0.004 85);
+    --foreground: oklch(0.18 0.01 60);
+    --card: oklch(0.995 0.002 85);
+    --card-foreground: oklch(0.18 0.01 60);
+    --popover: oklch(0.995 0.002 85);
+    --popover-foreground: oklch(0.18 0.01 60);
+    --primary: oklch(0.2 0.01 60);
+    --primary-foreground: oklch(0.985 0.004 85);
+    --secondary: oklch(0.955 0.006 85);
+    --secondary-foreground: oklch(0.22 0.01 60);
+    --muted: oklch(0.955 0.006 85);
+    --muted-foreground: oklch(0.5 0.01 60);
+    --accent: oklch(0.945 0.008 85);
+    --accent-foreground: oklch(0.2 0.01 60);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.9 0.008 85);
+    --input: oklch(0.88 0.008 85);
+    --ring: oklch(0.6 0.01 60);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --radius: 0.75rem;
+    --live: oklch(0.6 0.15 150);
+    --rec: oklch(0.6 0.2 27);
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
+}
+
+.dark {
+    --background: oklch(0.16 0.006 60);
+    --live: oklch(0.72 0.16 150);
+    --rec: oklch(0.68 0.19 27);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.2 0.006 60);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'ss01', 'cv11';
+  }
+}
+
+/* --- Motion (Emil: ease-out for entrances, short durations, transform/opacity only) --- */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rise { animation: rise 260ms var(--ease-out) both; }
+.rise-1 { animation-delay: 40ms; }
+.rise-2 { animation-delay: 90ms; }
+.rise-3 { animation-delay: 130ms; }
+
+.press { transition: transform 160ms var(--ease-out); }
+.press:active { transform: scale(0.97); }
+
+@keyframes ring {
+  from { transform: scale(1); opacity: 0.45; }
+  to { transform: scale(1.7); opacity: 0; }
+}
+.listening-ring { animation: ring 1.4s var(--ease-out) infinite; }
+
+@keyframes blink { 50% { opacity: 0.35; } }
+.live-dot { animation: blink 2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rise { animation: fade 200ms ease both; }
+  .listening-ring, .live-dot { animation: none; }
+  .press:active { transform: none; }
+}
+@keyframes fade { from { opacity: 0; } }
+
+/* Editorial map: desaturated tiles so buses and stops carry the colour */
+.map-mono .leaflet-tile-pane { filter: grayscale(1) contrast(0.92) brightness(1.04); }
+.dark .map-mono .leaflet-tile-pane { filter: grayscale(1) invert(1) contrast(0.85) brightness(0.9); }
+.leaflet-container { font-family: var(--font-sans); background: var(--muted); }
+.leaflet-div-icon.bus-pin, .leaflet-div-icon.stop-pin { background: transparent; border: 0; }
+.leaflet-interactive.route-line { stroke: var(--muted-foreground); }
+
+/* Indic scripts: letter-spacing breaks conjuncts and there is no true italic, so drop both */
+html:not([lang="en"]) .font-mono { letter-spacing: 0; text-transform: none; }
+html:not([lang="en"]) em { font-style: normal; }
+/* Indic glyphs need more size than Latin to stay legible at label sizes */
+html:not([lang="en"]) .text-\[11px\] { font-size: 13px; }
+html:not([lang="en"]) .text-\[10px\] { font-size: 12px; }
